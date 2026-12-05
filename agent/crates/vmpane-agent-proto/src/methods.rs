@@ -64,6 +64,9 @@ pub mod method {
     pub const WINDOW_ACTIVATE: &str = "window.activate";
     /// Asks a window to close, as its close button does (the app may still ask to save) ([`cap::WINDOWS`]).
     pub const WINDOW_CLOSE: &str = "window.close";
+    /// Readies the desktop for seamless mode, or puts it back ([`cap::WINDOWS`]): the taskbar hidden, the work area
+    /// where maximized windows go, transparency effects off (Mica draws the wallpaper into windows).
+    pub const SHELL_SEAMLESS: &str = "shell.seamless";
 }
 
 /// Capabilities an agent advertises in `hello`. A method whose cap is missing answers `capUnsupported`.
@@ -761,4 +764,16 @@ pub struct WindowsChanged {
 #[serde(rename_all = "camelCase")]
 pub struct WindowIdParams {
     pub id: u64,
+}
+
+/// `shell.seamless` params.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShellSeamlessParams {
+    /// On: hide the taskbar, set the work area, turn transparency effects off. Off: put back what was there.
+    pub on: bool,
+    /// `[x, y, width, height]` in display pixels where maximized windows go (the Mac screen's visible part); the
+    /// whole display when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_area: Option<[i32; 4]>,
 }

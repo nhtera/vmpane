@@ -117,6 +117,9 @@ public final class SeamlessCrops {
         let renderer = CSMetalRenderer(metalKitView: view, commandQueue: owner.renderer.commandQueue)
         let id = shown.id
         view.delegate = renderer
+        // Drawn when the picture changes (patch 0007), not on every display refresh: a crop at rest costs nothing.
+        view.enableSetNeedsDisplay = true
+        view.isPaused = true
         view.input = input
         view.guestPointMapper = { [weak self, weak view] point in
             guard let self, let view, let geometry = self.geometry, let rect = self.crops[id]?.shown.rect else { return nil }

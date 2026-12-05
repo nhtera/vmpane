@@ -16,8 +16,8 @@ use vmpane_agent_proto::error::ErrorCode;
 use vmpane_agent_proto::jsonrpc::ErrorObject;
 use vmpane_agent_proto::limits::{MAX_WINDOWS, WINDOW_MAX_TITLE};
 use vmpane_agent_proto::methods::{
-    DisplaySetParams, GuestWindow, WindowIdParams, WindowKind, WindowState, WindowsChanged,
-    WindowsList,
+    DisplaySetParams, GuestWindow, ShellSeamlessParams, WindowIdParams, WindowKind, WindowState,
+    WindowsChanged, WindowsList,
 };
 
 use crate::connection::{Conn, Reply};
@@ -343,6 +343,28 @@ pub async fn close(params: WindowIdParams) -> Result<Reply, ErrorObject> {
     {
         let _ = params;
         Err(unsupported("window.close"))
+    }
+}
+
+/// Session helper: `shell.seamless`.
+pub async fn shell_seamless(params: ShellSeamlessParams) -> Result<Reply, ErrorObject> {
+    #[cfg(windows)]
+    {
+        if let Some(area) = params.work_area
+            && (area[2] <= 0 || area[3] <= 0)
+        {
+            return Err(ErrorObject::new(
+                ErrorCode::InvalidParams,
+                "an empty work area",
+            ));
+        }
+        serve::blocking(move || crate::os::wintrack::shell_seamless(params.on, params.work_area))
+            .await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = params;
+        Err(unsupported("shell.seamless"))
     }
 }
 

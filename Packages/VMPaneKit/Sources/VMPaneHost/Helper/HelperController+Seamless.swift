@@ -20,11 +20,14 @@ extension HelperController {
         public var widthPx: UInt32
         public var heightPx: UInt32
         public var scale: Double
+        /// Where maximized guest windows go, in guest pixels: the Mac screen's visible part (no menu bar or Dock).
+        public var workArea: CGRect?
 
-        public init(widthPx: UInt32, heightPx: UInt32, scale: Double) {
+        public init(widthPx: UInt32, heightPx: UInt32, scale: Double, workArea: CGRect? = nil) {
             self.widthPx = widthPx
             self.heightPx = heightPx
             self.scale = scale
+            self.workArea = workArea
         }
     }
 
@@ -76,7 +79,10 @@ extension HelperController {
                 if Self.seamlessTick * quietTicks >= Self.seamlessRelist { listed = false }
             }
             guard connected, !listed else { continue }
-            if let display, shownDisplay == nil { shownDisplay = await seamlessSetDisplay(display) }
+            if let display, shownDisplay == nil {
+                shownDisplay = await seamlessSetDisplay(display)
+                if shownDisplay != nil { await seamlessShell(enabled: true, workArea: display.workArea) }
+            }
             if let list = await seamlessList() {
                 model.reset(list)
                 listed = true
@@ -110,6 +116,39 @@ extension HelperController {
         } catch {
             Self.log.error("display.set failed: \(String(describing: error), privacy: .public)")
             return nil
+        }
+    }
+
+    /// Seamless mode's display: virtio-gpu (only it changes mode), and the VM's display size the Mac screen's pixels,
+    /// which virtio-gpu offers the guest as its preferred mode. Saved in the config; true when a change waits for the
+    /// next start (the VM runs).
+    public func seamlessPrepareConfig(widthPx: Int, heightPx: Int) async -> Bool {
+        guard config.backend == .qemu else { return false }
+        let gpuChange = config.qemu?.fields.gpu != .virtio
+        let sizeChange = config.display.fields.widthPx != widthPx || config.display.fields.heightPx != heightPx
+        guard gpuChange || sizeChange else { return false }
+        let patch: JSONValue = .object([
+            "display": .object(["widthPx": .int(Int64(widthPx)), "heightPx": .int(Int64(heightPx))]),
+            "qemu": .object(["gpu": .string(QEMUConfig.GPU.virtio.rawValue)]),
+        ])
+        let running = [.running, .paused].contains(state)
+        if case .failure(let error) = await applySettings(.object(["patch": patch])) {
+            Self.log.error("seamless mode cannot set the VM's display: \(error.message, privacy: .public)")
+            return false
+        }
+        Self.log.notice("seamless display \(widthPx)x\(heightPx) on virtio-gpu\(running ? " from the next start" : "", privacy: .public)")
+        return running
+    }
+
+    /// Readies the guest desktop (taskbar hidden, the work area, transparency off), or puts it back.
+    public func seamlessShell(enabled: Bool, workArea: CGRect? = nil) async {
+        guard let connection = await agentHub.connection else { return }
+        let area = workArea.map { [Int32($0.minX), Int32($0.minY), Int32($0.width), Int32($0.height)] }
+        do {
+            let params = try RPCParams.encode(AgentShellSeamlessParams(enabled: enabled, workArea: area)).get()
+            _ = try await connection.call(AgentMethod.shellSeamless, params, timeout: .seconds(10))
+        } catch {
+            Self.log.notice("shell.seamless failed: \(String(describing: error), privacy: .public)")
         }
     }
 

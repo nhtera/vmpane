@@ -110,6 +110,9 @@ NS_ASSUME_NONNULL_END
 
     // The command Queue from which we'll obtain command buffers
     id<MTLCommandQueue> _commandQueue;
+
+    // VMPane: the view, to ask an on-demand view (enableSetNeedsDisplay) for a draw
+    __weak MTKView *_view;
 }
 
 @synthesize device = _device;
@@ -131,6 +134,7 @@ NS_ASSUME_NONNULL_END
         NSError *error = NULL;
         
         _device = mtkView.device;
+        _view = mtkView;
         [self _setViewportCGSize:mtkView.drawableSize];
         _renderCompletions = [NSMutableArray array];
         _viewportScale = 1.0f;
@@ -214,7 +218,7 @@ NS_ASSUME_NONNULL_END
         _viewportOrigin = viewportOrigin;
         dispatch_async(dispatch_get_main_queue(), ^{
             self.renderViewportOrigin = viewportOrigin;
-            self.renderNeedsUpdate = YES;
+            [self _setNeedsUpdate];
         });
     }
 }
@@ -224,8 +228,17 @@ NS_ASSUME_NONNULL_END
         _viewportScale = viewportScale;
         dispatch_async(dispatch_get_main_queue(), ^{
             self.renderViewportScale = viewportScale;
-            self.renderNeedsUpdate = YES;
+            [self _setNeedsUpdate];
         });
+    }
+}
+
+/// VMPane: marks the frame stale, and asks a view that draws only on demand for a draw. Must be called from main thread
+- (void)_setNeedsUpdate {
+    self.renderNeedsUpdate = YES;
+    MTKView *view = _view;
+    if (view.enableSetNeedsDisplay) {
+        view.needsDisplay = YES;
     }
 }
 
@@ -362,7 +375,7 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
             [self _addDrawCompletion:completion];
         }
         self.renderSourceData = sourceData;
-        self.renderNeedsUpdate = YES;
+        [self _setNeedsUpdate];
     });
 }
 
@@ -381,7 +394,7 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
             [self _addDrawCompletion:completion];
         }
         self.renderSourceData = sourceData;
-        self.renderNeedsUpdate = YES;
+        [self _setNeedsUpdate];
     });
 }
 

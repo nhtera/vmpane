@@ -111,6 +111,7 @@ pub fn protocol_document() -> Value {
         notification::<WindowsChanged>(&mut g, method::WINDOWS_CHANGED),
         request::<WindowIdParams, Empty>(&mut g, method::WINDOW_ACTIVATE, Some(cap::WINDOWS)),
         request::<WindowIdParams, Empty>(&mut g, method::WINDOW_CLOSE, Some(cap::WINDOWS)),
+        request::<ShellSeamlessParams, Empty>(&mut g, method::SHELL_SEAMLESS, Some(cap::WINDOWS)),
     ];
     let mut methods = Map::new();
     for e in entries {

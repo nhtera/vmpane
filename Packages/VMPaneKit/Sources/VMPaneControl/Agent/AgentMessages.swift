@@ -45,6 +45,8 @@ public enum AgentMethod {
     public static let windowsChanged = "windows.changed"
     public static let windowActivate = "window.activate"
     public static let windowClose = "window.close"
+    /// Readies the guest desktop for seamless mode or puts it back (`AgentCap.windows`).
+    public static let shellSeamless = "shell.seamless"
 
     /// Methods the guest may send. Anything else from the guest is a protocol violation.
     public static let fromGuest: Set<String> = [hello, agentHeartbeat, execExited, clipboardChanged, windowsChanged]

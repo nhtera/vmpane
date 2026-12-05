@@ -1026,6 +1026,32 @@
       ],
       "type": "object"
     },
+    "ShellSeamlessParams": {
+      "description": "`shell.seamless` params.",
+      "properties": {
+        "on": {
+          "description": "On: hide the taskbar, set the work area, turn transparency effects off. Off: put back what was there.",
+          "type": "boolean"
+        },
+        "workArea": {
+          "description": "`[x, y, width, height]` in display pixels where maximized windows go (the Mac screen's visible part); the\nwhole display when absent.",
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
     "Signal": {
       "oneOf": [
         {
@@ -1535,6 +1561,17 @@
       },
       "result": {
         "$ref": "#/$defs/SessionStateResult"
+      }
+    },
+    "shell.seamless": {
+      "cap": "windows",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/ShellSeamlessParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
       }
     },
     "time.set": {

@@ -14,9 +14,14 @@ extension HelperDelegate {
     @MainActor func startSeamless(_ controller: HelperController, display: SpiceDisplay) {
         guard let screen = NSScreen.main else { return }
         let scale = screen.backingScaleFactor
+        let pixels = CGSize(width: screen.frame.width * scale, height: screen.frame.height * scale)
+        // Maximized guest windows fill the part of the screen Mac windows may use: below the menu bar, beside the Dock.
+        let workArea = SeamlessGeometry(guestSize: pixels, screen: screen.frame, backingScale: scale)
+            .guestRect(for: screen.visibleFrame).integral
         let wanted = HelperController.SeamlessDisplay(
-            widthPx: UInt32(screen.frame.width * scale), heightPx: UInt32(screen.frame.height * scale), scale: Double(scale))
+            widthPx: UInt32(pixels.width), heightPx: UInt32(pixels.height), scale: Double(scale), workArea: workArea)
         let screenFrame = screen.frame
+        Task { _ = await controller.seamlessPrepareConfig(widthPx: Int(pixels.width), heightPx: Int(pixels.height)) }
         let crops = display.beginSeamless()
         crops.onActivate = { id in Task { await controller.seamlessActivate(id) } }
         seamlessLog.notice("seamless mode: asking for \(wanted.widthPx)x\(wanted.heightPx) at \(scale)x")

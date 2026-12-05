@@ -474,3 +474,183 @@ mod dpi {
         }
     }
 }
+
+/// What `shell.seamless {on}` changed, to put back at `{on: false}`.
+struct ShellBefore {
+    work_area: RECT,
+    transparency: Option<u32>,
+}
+
+static SHELL_BEFORE: Mutex<Option<ShellBefore>> = Mutex::new(None);
+
+const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+/// Seamless mode's desktop: the taskbar hidden (and set to hide itself, so Explorer does not bring it back over the
+/// work area), the work area where maximized windows go, and transparency effects off: with them on, Windows 11
+/// draws the wallpaper into windows (Mica), which the Mac would show inside each app. Off puts back what on found.
+pub fn shell_seamless(on: bool, work_area: Option<[i32; 4]>) -> std::io::Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SPI_GETWORKAREA, SPI_SETWORKAREA, SPIF_SENDCHANGE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+        SystemParametersInfoW,
+    };
+    let mut before = SHELL_BEFORE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if on {
+        if before.is_none() {
+            let mut area = RECT::default();
+            // SAFETY: SPI_GETWORKAREA writes one RECT.
+            unsafe {
+                SystemParametersInfoW(
+                    SPI_GETWORKAREA,
+                    0,
+                    Some(std::ptr::from_mut(&mut area).cast()),
+                    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+                )
+            }
+            .map_err(std::io::Error::other)?;
+            *before = Some(ShellBefore {
+                work_area: area,
+                transparency: read_dword(PERSONALIZE, "EnableTransparency"),
+            });
+        }
+        taskbar(false);
+        write_dword(PERSONALIZE, "EnableTransparency", 0)?;
+        let mut area = match work_area {
+            Some([x, y, w, h]) => RECT {
+                left: x,
+                top: y,
+                right: x + w,
+                bottom: y + h,
+            },
+            None => display_rect(),
+        };
+        // SAFETY: SPI_SETWORKAREA reads one RECT.
+        unsafe {
+            SystemParametersInfoW(
+                SPI_SETWORKAREA,
+                0,
+                Some(std::ptr::from_mut(&mut area).cast()),
+                SPIF_SENDCHANGE,
+            )
+        }
+        .map_err(std::io::Error::other)?;
+    } else if let Some(mut previous) = before.take() {
+        taskbar(true);
+        match previous.transparency {
+            Some(value) => write_dword(PERSONALIZE, "EnableTransparency", value)?,
+            None => write_dword(PERSONALIZE, "EnableTransparency", 1)?,
+        }
+        // SAFETY: as above.
+        unsafe {
+            SystemParametersInfoW(
+                SPI_SETWORKAREA,
+                0,
+                Some(std::ptr::from_mut(&mut previous.work_area).cast()),
+                SPIF_SENDCHANGE,
+            )
+        }
+        .map_err(std::io::Error::other)?;
+    }
+    settings_changed("ImmersiveColorSet");
+    Ok(())
+}
+
+/// The primary display in pixels.
+fn display_rect() -> RECT {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+    // SAFETY: no pointers.
+    unsafe {
+        RECT {
+            left: 0,
+            top: 0,
+            right: GetSystemMetrics(SM_CXSCREEN),
+            bottom: GetSystemMetrics(SM_CYSCREEN),
+        }
+    }
+}
+
+/// Shows or hides every taskbar, and sets it to hide itself while hidden.
+fn taskbar(show: bool) {
+    use windows::Win32::UI::Shell::{ABM_SETSTATE, APPBARDATA, SHAppBarMessage};
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SW_HIDE, SW_SHOW};
+    use windows::core::w;
+    const ABS_AUTOHIDE: isize = 0x1;
+    const ABS_ALWAYSONTOP: isize = 0x2;
+    // SAFETY: the window handles come from FindWindowW; APPBARDATA is sized as the call reads it.
+    unsafe {
+        for class in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
+            let Ok(bar) = FindWindowW(class, None) else {
+                continue;
+            };
+            let mut data = APPBARDATA {
+                cbSize: std::mem::size_of::<APPBARDATA>() as u32,
+                hWnd: bar,
+                lParam: LPARAM(if show { ABS_ALWAYSONTOP } else { ABS_AUTOHIDE }),
+                ..Default::default()
+            };
+            SHAppBarMessage(ABM_SETSTATE, &mut data);
+            let _ = ShowWindow(bar, if show { SW_SHOW } else { SW_HIDE });
+        }
+    }
+}
+
+/// Tells every top-level window that a setting changed (`WM_SETTINGCHANGE` with `area`), without waiting long on any.
+fn settings_changed(area: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_BROADCAST, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_SETTINGCHANGE,
+    };
+    let text: Vec<u16> = area.encode_utf16().chain([0]).collect();
+    // SAFETY: the string outlives the call, which returns at its timeout at the latest.
+    unsafe {
+        let _ = SendMessageTimeoutW(
+            HWND_BROADCAST,
+            WM_SETTINGCHANGE,
+            WPARAM(0),
+            LPARAM(text.as_ptr() as isize),
+            SMTO_ABORTIFHUNG,
+            500,
+            None,
+        );
+    }
+}
+
+fn read_dword(key: &str, name: &str) -> Option<u32> {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    use windows::core::HSTRING;
+    let mut value = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    // SAFETY: the value buffer is a u32 of the size given.
+    unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(key),
+            &HSTRING::from(name),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(std::ptr::from_mut(&mut value).cast()),
+            Some(&mut size),
+        )
+    }
+    .ok()
+    .ok()?;
+    Some(value)
+}
+
+fn write_dword(key: &str, name: &str, value: u32) -> std::io::Result<()> {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_DWORD, RegSetKeyValueW};
+    use windows::core::HSTRING;
+    // SAFETY: the data is a u32 of the size given.
+    unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(key),
+            &HSTRING::from(name),
+            REG_DWORD.0,
+            Some(std::ptr::from_ref(&value).cast()),
+            std::mem::size_of::<u32>() as u32,
+        )
+    }
+    .ok()
+    .map_err(std::io::Error::other)
+}

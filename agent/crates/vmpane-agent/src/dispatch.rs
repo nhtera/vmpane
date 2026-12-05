@@ -8,7 +8,7 @@ use vmpane_agent_proto::error::ErrorCode;
 use vmpane_agent_proto::jsonrpc::{ErrorObject, Request};
 use vmpane_agent_proto::methods::{
     ClipboardContents, DisplaySetParams, Empty, FilePushParams, PathParams, ScreenElementsParams,
-    SessionStateResult, WindowIdParams, cap, method,
+    SessionStateResult, ShellSeamlessParams, WindowIdParams, cap, method,
 };
 
 use crate::agent::Role;
@@ -34,7 +34,10 @@ fn required_cap(name: &str) -> Option<&'static str> {
         method::SESSION_STATE => cap::SESSION_STATE,
         method::DRAG_PROBE => cap::DRAG,
         method::INPUT_IDLE => cap::INPUT_IDLE,
-        method::WINDOWS_LIST | method::WINDOW_ACTIVATE | method::WINDOW_CLOSE => cap::WINDOWS,
+        method::WINDOWS_LIST
+        | method::WINDOW_ACTIVATE
+        | method::WINDOW_CLOSE
+        | method::SHELL_SEAMLESS => cap::WINDOWS,
         _ => return None,
     })
 }
@@ -159,6 +162,7 @@ pub async fn handle(
         method::WINDOWS_LIST
         | method::WINDOW_ACTIVATE
         | method::WINDOW_CLOSE
+        | method::SHELL_SEAMLESS
         | method::DISPLAY_SET => {
             // The desktop's windows and display are the signed-in user's: served by their session helper, which
             // sends `windows.changed` on through us once it was asked for the list.
@@ -169,6 +173,9 @@ pub async fn handle(
             let params = match name {
                 method::WINDOWS_LIST => relay_params(&request.decode_params::<Empty>()?),
                 method::DISPLAY_SET => relay_params(&request.decode_params::<DisplaySetParams>()?),
+                method::SHELL_SEAMLESS => {
+                    relay_params(&request.decode_params::<ShellSeamlessParams>()?)
+                }
                 _ => relay_params(&request.decode_params::<WindowIdParams>()?),
             };
             let (value, _) = link.call(name, params, |_| Vec::new()).await?;
@@ -234,6 +241,9 @@ async fn handle_in_session(
         }
         method::WINDOW_CLOSE if crate::wintrack::SUPPORTED => {
             crate::wintrack::close(request.decode_params()?).await
+        }
+        method::SHELL_SEAMLESS if crate::wintrack::SUPPORTED => {
+            crate::wintrack::shell_seamless(request.decode_params()?).await
         }
         method::DISPLAY_SET if crate::wintrack::SUPPORTED => {
             crate::wintrack::display_set(request.decode_params()?).await

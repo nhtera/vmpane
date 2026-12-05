@@ -167,3 +167,21 @@ public struct AgentWindowIDParams: Codable, Equatable, Sendable {
 
     public init(id: UInt64) { self.id = id }
 }
+
+/// `shell.seamless`: on hides the taskbar, sets the work area (guest pixels) and turns transparency effects off; off
+/// puts back what on found.
+public struct AgentShellSeamlessParams: Codable, Equatable, Sendable {
+    /// `on` in the protocol.
+    public var enabled: Bool
+    public var workArea: [Int32]?
+
+    public init(enabled: Bool, workArea: [Int32]? = nil) {
+        self.enabled = enabled
+        self.workArea = workArea
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case enabled = "on"
+        case workArea
+    }
+}
