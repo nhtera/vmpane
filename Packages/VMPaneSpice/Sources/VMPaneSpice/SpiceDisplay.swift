@@ -70,6 +70,7 @@ public final class SpiceDisplay: NSObject, GuestDisplaySource {
 
     @objc private func focusChanged() {
         let focused = window.isKeyWindow
+        if focused { view.focusGained() } else { view.focusLost() }
         pasteboard.update(mode: settings?.clipboard ?? .off, focused: focused)
         clipboardTimer?.invalidate()
         clipboardTimer = nil
@@ -93,6 +94,12 @@ public final class SpiceDisplay: NSObject, GuestDisplaySource {
             guard size != display.displaySize else { return }
             display.requestResolution(CGRect(origin: .zero, size: size))
         }
+    }
+
+    /// The toolbar's ⌘ toggle: on, ⌘ is the Windows key and every ⌘-shortcut goes to Windows; off (the default), ⌘
+    /// works as on the Mac (`SpiceKeyTranslator`).
+    public func captureWindowsKey(_ captured: Bool) {
+        view.macShortcuts = !captured
     }
 
     /// Shows the window and focuses the guest.

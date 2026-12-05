@@ -135,10 +135,11 @@ extension HelperDelegate {
     /// frame across starts, and makes closing it follow the VM's close action instead of destroying it.
     @MainActor func dress(
         _ window: NSWindow, display: NSView, captureKeys: (@MainActor (Bool) -> Void)? = nil,
-        hide: @escaping @MainActor () -> Void
+        captureStyle: KeyCaptureStyle = .systemKeys, hide: @escaping @MainActor () -> Void
     ) {
         guard let windowModel, let controller else { return }
-        VMWindowContent.install(in: window, display: display, model: windowModel, captureKeys: captureKeys)
+        VMWindowContent.install(
+            in: window, display: display, model: windowModel, captureKeys: captureKeys, captureStyle: captureStyle)
         displayViews.removeAll { $0.window == nil || $0.window === window }  // a VZ start's window replaces the last one's
         displayViews.append(display)
         watchPersonInput()
