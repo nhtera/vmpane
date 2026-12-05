@@ -25,7 +25,7 @@ extension HelperDelegate {
                 await MainActor.run {
                     guard let guestSize = display.guestDisplaySize else { return }
                     let geometry = SeamlessGeometry(guestSize: guestSize, screen: screenFrame, backingScale: scale)
-                    let shown = model.shown.compactMap(Self.seamlessWindow)
+                    let shown = model.shown.compactMap { Self.seamlessWindow($0, on: geometry) }
                     crops.show(shown, foreground: model.foreground, geometry: geometry)
                     seamlessLog.debug(
                         "seamless update \(model.seq ?? 0): \(shown.count) windows, guest \(Int(guestSize.width))x\(Int(guestSize.height))")
@@ -34,8 +34,9 @@ extension HelperDelegate {
         }
     }
 
-    nonisolated static func seamlessWindow(_ window: AgentGuestWindow) -> SeamlessWindow? {
-        guard let frame = window.frame else { return nil }
+    /// The Mac side of a guest window: its part on the guest display (none: not shown), its kind.
+    nonisolated static func seamlessWindow(_ window: AgentGuestWindow, on geometry: SeamlessGeometry) -> SeamlessWindow? {
+        guard let frame = window.frame.flatMap(geometry.visiblePart) else { return nil }
         let kind: SeamlessWindow.Kind =
             switch window.kind {
             case .normal, .unknown: .normal

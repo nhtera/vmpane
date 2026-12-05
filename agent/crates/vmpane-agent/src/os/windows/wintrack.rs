@@ -16,10 +16,10 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, EnumWindows, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
-    GetClassNameW, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, MSG, PostMessageW,
-    SW_RESTORE, SetForegroundWindow, ShowWindow, TranslateMessage, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_CLOSE,
+    GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, MSG,
+    PostMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow, TranslateMessage,
+    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -114,7 +114,24 @@ fn read_window(hwnd: HWND, names: &mut HashMap<u32, String>) -> RawWindow {
             style: GetWindowLongW(hwnd, GWL_STYLE) as u32,
             ex_style: GetWindowLongW(hwnd, GWL_EXSTYLE) as u32,
             owner: owner.map(id),
+            alpha: layered_alpha(hwnd),
         }
+    }
+}
+
+/// A layered window's constant opacity, when it is layered with one (`SetLayeredWindowAttributes` with LWA_ALPHA).
+fn layered_alpha(hwnd: HWND) -> Option<u8> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetLayeredWindowAttributes, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, WS_EX_LAYERED,
+    };
+    // SAFETY: reads into locals; fails harmlessly for a window that is not layered or is gone.
+    unsafe {
+        if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_LAYERED.0 == 0 {
+            return None;
+        }
+        let (mut alpha, mut flags) = (0u8, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
+        GetLayeredWindowAttributes(hwnd, None, Some(&mut alpha), Some(&mut flags)).ok()?;
+        (flags.0 & LWA_ALPHA.0 != 0).then_some(alpha)
     }
 }
 
@@ -155,7 +172,6 @@ const EVENT_OBJECT_CREATE: u32 = 0x8000;
 const EVENT_OBJECT_NAMECHANGE: u32 = 0x800C;
 const EVENT_OBJECT_CLOAKED: u32 = 0x8017;
 const EVENT_OBJECT_UNCLOAKED: u32 = 0x8018;
-const OBJID_WINDOW: i32 = 0;
 
 static WAKE: OnceLock<&'static tokio::sync::Notify> = OnceLock::new();
 
@@ -197,22 +213,26 @@ pub fn start_hooks(wake: &'static tokio::sync::Notify) {
 
 unsafe extern "system" fn event(
     _hook: HWINEVENTHOOK,
-    _event: u32,
+    event: u32,
     hwnd: HWND,
     object: i32,
     child: i32,
     _thread: u32,
     _time: u32,
 ) {
-    // Only whole top-level windows: carets, cursors and controls inside windows send these too, many times a second.
-    if hwnd.is_invalid() || object != OBJID_WINDOW || child != 0 {
+    if hwnd.is_invalid() {
         return;
     }
-    // SAFETY: a stale handle answers with another window or none, which only skips a wake-up.
-    if unsafe { GetAncestor(hwnd, GA_ROOT) } != hwnd {
-        return;
-    }
-    if let Some(wake) = WAKE.get() {
+    // SAFETY: both take any handle; a stale one answers with another window or none, which only skips a wake-up.
+    let (is_root, is_desktop) = unsafe {
+        (
+            GetAncestor(hwnd, GA_ROOT) == hwnd,
+            GetDesktopWindow() == hwnd,
+        )
+    };
+    if crate::wintrack::wakes(event, object, child, is_root, is_desktop)
+        && let Some(wake) = WAKE.get()
+    {
         wake.notify_one();
     }
 }

@@ -54,6 +54,8 @@ pub struct RawWindow {
     pub style: u32,
     pub ex_style: u32,
     pub owner: Option<u64>,
+    /// A layered window's constant opacity (`LWA_ALPHA`), when it has one.
+    pub alpha: Option<u8>,
 }
 
 /// The shell's own windows: the taskbar, the desktop, and the Start menu, search and notification flyouts. The Mac
@@ -80,7 +82,16 @@ pub fn classify(raw: &RawWindow, own_pid: u32) -> Option<GuestWindow> {
     // Click-through windows (shadows, overlays) are decoration, never something to show or click.
     let decoration = raw.ex_style & style::WS_EX_TRANSPARENT != 0;
     let empty = !raw.minimized && (raw.rect[2] <= 0 || raw.rect[3] <= 0);
-    if !raw.visible || raw.cloaked || raw.pid == own_pid || shell || decoration || empty {
+    // Fully transparent layered windows draw nothing (XAML's idle pop-up hosts are such windows).
+    let invisible = raw.alpha == Some(0);
+    if !raw.visible
+        || raw.cloaked
+        || raw.pid == own_pid
+        || shell
+        || decoration
+        || empty
+        || invisible
+    {
         return None;
     }
     let captioned = raw.style & style::WS_CAPTION == style::WS_CAPTION;
@@ -124,19 +135,80 @@ fn cut(text: &str) -> String {
         .collect()
 }
 
-/// The windows to show, top to bottom, from all top-level windows top to bottom: at most [`MAX_WINDOWS`], and
-/// an owner kept only when it is shown too.
-pub fn snapshot(raw: &[RawWindow], own_pid: u32) -> Vec<GuestWindow> {
-    let mut shown: Vec<GuestWindow> = raw
-        .iter()
-        .filter_map(|w| classify(w, own_pid))
-        .take(MAX_WINDOWS)
-        .collect();
-    let ids: Vec<u64> = shown.iter().map(|w| w.id).collect();
-    for window in &mut shown {
+/// What the host gets from one look at the desktop.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Snapshot {
+    /// The windows to show, top to bottom.
+    pub windows: Vec<GuestWindow>,
+    /// Unlisted windows above a listed one that cross it (`WindowsList::covers`).
+    pub covers: Vec<[i32; 4]>,
+}
+
+/// From all top-level windows top to bottom: the windows to show (at most [`MAX_WINDOWS`], an owner kept only when
+/// it is shown too), and the other visible windows that lie over one of them.
+pub fn snapshot(raw: &[RawWindow], own_pid: u32) -> Snapshot {
+    let mut windows: Vec<GuestWindow> = Vec::new();
+    // Unlisted windows drawn above the ones still to come, and whether a listed one below crosses them.
+    let mut above: Vec<([i32; 4], bool)> = Vec::new();
+    for window in raw {
+        if let Some(shown) = classify(window, own_pid) {
+            if shown.state != WindowState::Minimized {
+                for (rect, covers) in &mut above {
+                    *covers |= crosses(rect, &shown.rect);
+                }
+            }
+            if windows.len() < MAX_WINDOWS {
+                windows.push(shown);
+            }
+        } else if window.visible
+            && !window.cloaked
+            && !window.minimized
+            && window.alpha != Some(0)
+            && window.rect[2] > 0
+            && window.rect[3] > 0
+            && window.pid != own_pid
+        {
+            above.push((window.rect, false));
+        }
+    }
+    let ids: Vec<u64> = windows.iter().map(|w| w.id).collect();
+    for window in &mut windows {
         window.owner = window.owner.filter(|owner| ids.contains(owner));
     }
-    shown
+    let mut covers: Vec<[i32; 4]> = Vec::new();
+    for (rect, crossing) in above {
+        if crossing && !covers.contains(&rect) && covers.len() < MAX_WINDOWS {
+            covers.push(rect);
+        }
+    }
+    Snapshot { windows, covers }
+}
+
+fn crosses(a: &[i32; 4], b: &[i32; 4]) -> bool {
+    let (ax2, ay2) = (
+        i64::from(a[0]) + i64::from(a[2]),
+        i64::from(a[1]) + i64::from(a[3]),
+    );
+    let (bx2, by2) = (
+        i64::from(b[0]) + i64::from(b[2]),
+        i64::from(b[1]) + i64::from(b[3]),
+    );
+    i64::from(a[0]) < bx2 && i64::from(b[0]) < ax2 && i64::from(a[1]) < by2 && i64::from(b[1]) < ay2
+}
+
+/// Window events (winuser.h) that move the tracker.
+pub const EVENT_OBJECT_REORDER: u32 = 0x8004;
+const OBJID_WINDOW: i32 = 0;
+const CHILDID_SELF: i32 = 0;
+
+/// Whether a WinEvent can change what is listed: a top-level window's own event, or the desktop's children
+/// reordered (z-order changes come as the desktop's reorder). The caret's, the cursor's and controls' events,
+/// many a second, do not.
+pub fn wakes(event: u32, object: i32, child: i32, is_root: bool, is_desktop: bool) -> bool {
+    if event == EVENT_OBJECT_REORDER && is_desktop {
+        return true;
+    }
+    object == OBJID_WINDOW && child == CHILDID_SELF && is_root && !is_desktop
 }
 
 /// What the host was last told, to send it only the differences.
@@ -146,11 +218,14 @@ pub struct Tracker {
     windows: HashMap<u64, GuestWindow>,
     order: Vec<u64>,
     foreground: Option<u64>,
+    covers: Vec<[i32; 4]>,
 }
 
 impl Tracker {
     /// The whole list (`windows.list`); what follows is told relative to it.
-    pub fn list(&mut self, now: Vec<GuestWindow>, foreground: Option<u64>) -> WindowsList {
+    pub fn list(&mut self, look: Snapshot, foreground: Option<u64>) -> WindowsList {
+        let now = look.windows;
+        self.covers = look.covers.clone();
         self.seq += 1;
         self.order = now.iter().map(|w| w.id).collect();
         self.foreground = foreground.filter(|id| self.order.contains(id));
@@ -159,15 +234,14 @@ impl Tracker {
             seq: self.seq,
             windows: now,
             foreground: self.foreground,
+            covers: look.covers,
         }
     }
 
     /// What changed since the last list or change (`windows.changed`), or None when nothing did.
-    pub fn update(
-        &mut self,
-        now: Vec<GuestWindow>,
-        foreground: Option<u64>,
-    ) -> Option<WindowsChanged> {
+    pub fn update(&mut self, look: Snapshot, foreground: Option<u64>) -> Option<WindowsChanged> {
+        let now = look.windows;
+        let covers = (look.covers != self.covers).then_some(look.covers);
         let order: Vec<u64> = now.iter().map(|w| w.id).collect();
         let foreground = foreground.filter(|id| order.contains(id));
         let upserts: Vec<GuestWindow> = now
@@ -183,7 +257,12 @@ impl Tracker {
             .collect();
         removed.sort_unstable();
         let reordered = order != self.order;
-        if upserts.is_empty() && removed.is_empty() && !reordered && foreground == self.foreground {
+        if upserts.is_empty()
+            && removed.is_empty()
+            && !reordered
+            && foreground == self.foreground
+            && covers.is_none()
+        {
             return None;
         }
         self.seq += 1;
@@ -195,7 +274,11 @@ impl Tracker {
             removed,
             order: reordered.then(|| order.clone()),
             foreground,
+            covers: covers.clone(),
         };
+        if let Some(covers) = covers {
+            self.covers = covers;
+        }
         self.order = order;
         Some(changed)
     }
@@ -296,9 +379,9 @@ mod serve {
     use vmpane_agent_proto::error::ErrorCode;
     use vmpane_agent_proto::jsonrpc::ErrorObject;
     use vmpane_agent_proto::limits::MAX_WINDOWS_CHANGED_PER_SECOND;
-    use vmpane_agent_proto::methods::{Empty, GuestWindow, method};
+    use vmpane_agent_proto::methods::{Empty, method};
 
-    use super::{Tracker, snapshot};
+    use super::{Snapshot, Tracker, snapshot};
     use crate::connection::{Conn, Reply};
 
     static TRACKER: LazyLock<Mutex<Tracker>> = LazyLock::new(Mutex::default);
@@ -306,7 +389,7 @@ mod serve {
     /// The connection changes go to, and the task sending them.
     static WATCH: Mutex<Option<(Weak<Conn>, tokio::task::AbortHandle)>> = Mutex::new(None);
 
-    async fn look() -> Result<(Vec<GuestWindow>, Option<u64>), ErrorObject> {
+    async fn look() -> Result<(Snapshot, Option<u64>), ErrorObject> {
         let (raw, foreground) = tokio::task::spawn_blocking(crate::os::wintrack::read_windows)
             .await
             .map_err(|_| {
@@ -342,12 +425,13 @@ mod serve {
         *watch = Some((Arc::downgrade(conn), task.abort_handle()));
     }
 
-    /// Looks again after every window event (and once a second, for any Windows did not send), at most
-    /// `MAX_WINDOWS_CHANGED_PER_SECOND` times a second: events in between are one look.
+    /// Looks again after every window event, and every 200 ms for what Windows sent no event about (a window's
+    /// own repaint of its frame, a hook call lost while the helper was busy), at most `MAX_WINDOWS_CHANGED_PER_SECOND`
+    /// times a second: events in between are one look. A look that finds nothing new sends nothing.
     async fn changes(conn: Weak<Conn>) {
         let gap = Duration::from_millis(1000 / u64::from(MAX_WINDOWS_CHANGED_PER_SECOND) + 1);
         loop {
-            let _ = tokio::time::timeout(Duration::from_secs(1), WAKE.notified()).await;
+            let _ = tokio::time::timeout(Duration::from_millis(200), WAKE.notified()).await;
             let Some(conn) = conn.upgrade() else { return };
             if let Ok((now, foreground)) = look().await {
                 let changed = TRACKER
@@ -541,7 +625,7 @@ mod tests {
             owner: Some(3),
             ..app(4, "Child")
         };
-        let shown = snapshot(&[owner_hidden, dialog, shown_owner, child], 7);
+        let shown = snapshot(&[owner_hidden, dialog, shown_owner, child], 7).windows;
         let owners: Vec<(u64, Option<u64>)> = shown.iter().map(|w| (w.id, w.owner)).collect();
         assert_eq!(owners, [(2, None), (3, None), (4, Some(3))]);
     }
@@ -551,11 +635,88 @@ mod tests {
         let many: Vec<RawWindow> = (1..=(MAX_WINDOWS as u64 + 10))
             .map(|id| app(id, ""))
             .collect();
-        assert_eq!(snapshot(&many, 7).len(), MAX_WINDOWS);
+        assert_eq!(snapshot(&many, 7).windows.len(), MAX_WINDOWS);
     }
 
-    fn shown(raw: &[RawWindow]) -> Vec<GuestWindow> {
+    fn shown(raw: &[RawWindow]) -> Snapshot {
         snapshot(raw, 7)
+    }
+
+    #[test]
+    fn fully_transparent_layered_windows_are_not_shown() {
+        let idle_popup_host = RawWindow {
+            class: "PopupHost".into(),
+            alpha: Some(0),
+            ..app(1, "")
+        };
+        let faded = RawWindow {
+            alpha: Some(200),
+            ..app(2, "")
+        };
+        assert_eq!(classify(&idle_popup_host, 7), None);
+        assert!(classify(&faded, 7).is_some());
+    }
+
+    #[test]
+    fn covers_are_unlisted_windows_above_a_listed_one_that_cross_it() {
+        let taskbar = RawWindow {
+            class: "Shell_TrayWnd".into(),
+            app: "explorer.exe".into(),
+            rect: [0, 1000, 1920, 80],
+            ..app(1, "")
+        };
+        let start = RawWindow {
+            app: "StartMenuExperienceHost.exe".into(),
+            rect: [5000, 0, 10, 10],
+            ..app(2, "")
+        };
+        let notepad = RawWindow {
+            rect: [100, 900, 800, 300],
+            ..app(3, "Notepad")
+        };
+        // Below Notepad: it covers nothing that is listed.
+        let tray_overflow = RawWindow {
+            class: "NotifyIconOverflowWindow".into(),
+            rect: [150, 950, 100, 100],
+            ..app(4, "")
+        };
+        let look = snapshot(&[taskbar, start, notepad, tray_overflow], 7);
+        assert_eq!(look.windows.iter().map(|w| w.id).collect::<Vec<_>>(), [3]);
+        assert_eq!(look.covers, [[0, 1000, 1920, 80]]);
+    }
+
+    #[test]
+    fn only_top_level_windows_and_the_desktops_reorder_wake_the_tracker() {
+        assert!(wakes(0x800B, 0, 0, true, false)); // a window moved
+        assert!(wakes(EVENT_OBJECT_REORDER, 0, 0, true, true)); // the z-order changed
+        assert!(!wakes(0x800B, -8, 0, true, false)); // the caret moved (OBJID_CARET)
+        assert!(!wakes(0x800B, -9, 0, true, false)); // the cursor moved (OBJID_CURSOR)
+        assert!(!wakes(0x800C, 0, 0, false, false)); // a child window renamed
+        assert!(!wakes(0x800B, 0, 3, true, false)); // a child element
+    }
+
+    #[test]
+    fn a_new_cover_is_a_change() {
+        let mut tracker = Tracker::default();
+        let notepad = RawWindow {
+            rect: [0, 0, 500, 500],
+            ..app(3, "Notepad")
+        };
+        tracker.list(shown(std::slice::from_ref(&notepad)), Some(3));
+        let toast = RawWindow {
+            app: "shellexperiencehost.exe".into(),
+            rect: [400, 400, 300, 200],
+            ..app(9, "")
+        };
+        let changed = tracker
+            .update(shown(&[toast, notepad.clone()]), Some(3))
+            .expect("a change");
+        assert!(changed.upserts.is_empty() && changed.order.is_none());
+        assert_eq!(changed.covers, Some(vec![[400, 400, 300, 200]]));
+        let changed = tracker
+            .update(shown(&[notepad]), Some(3))
+            .expect("the cover went");
+        assert_eq!(changed.covers, Some(vec![]));
     }
 
     #[test]

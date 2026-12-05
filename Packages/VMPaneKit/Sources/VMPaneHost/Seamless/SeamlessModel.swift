@@ -11,6 +11,9 @@ public struct SeamlessModel: Equatable, Sendable {
     public private(set) var foreground: UInt64?
     /// The last list's or change's sequence number; nil before the first list.
     public private(set) var seq: UInt64?
+    /// Where unlisted guest windows (the taskbar, a notification) lie over listed ones, in guest pixels: the shown
+    /// windows' pictures hold their pixels there.
+    public private(set) var covers: [CGRect] = []
 
     public init() {}
 
@@ -27,7 +30,12 @@ public struct SeamlessModel: Equatable, Sendable {
         self.windows = Dictionary(windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         order = windows.map(\.id).uniqued()
         foreground = list.foreground.flatMap { self.windows[$0] == nil ? nil : $0 }
+        covers = Self.rects(list.covers)
         seq = list.seq
+    }
+
+    private static func rects(_ covers: [[Int32]]) -> [CGRect] {
+        covers.prefix(AgentLimits.maxWindows).compactMap(AgentGuestWindow.frame).filter { !$0.isEmpty }
     }
 
     public mutating func apply(_ changed: AgentWindowsChanged) -> Outcome {
@@ -44,6 +52,7 @@ public struct SeamlessModel: Equatable, Sendable {
         let unordered = windows.keys.filter { !order.contains($0) }.sorted()
         order.insert(contentsOf: unordered, at: 0)
         foreground = changed.foreground.flatMap { windows[$0] == nil ? nil : $0 }
+        if let newCovers = changed.covers { covers = Self.rects(newCovers) }
         self.seq = changed.seq
         return .applied
     }

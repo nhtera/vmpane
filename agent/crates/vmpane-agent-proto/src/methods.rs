@@ -728,6 +728,11 @@ pub struct WindowsList {
     /// The window that has the keyboard, when it is one of them.
     #[serde(default)]
     pub foreground: Option<u64>,
+    /// `[x, y, width, height]` of other visible windows that are not listed (the taskbar, the Start menu, another
+    /// session's notification) but lie above a listed window and cross it: that window's picture shows them there.
+    /// At most [`crate::limits::MAX_WINDOWS`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub covers: Vec<[i32; 4]>,
 }
 
 /// guest → host notification: windows that appeared or changed, windows that went, and the new stacking
@@ -746,6 +751,9 @@ pub struct WindowsChanged {
     /// The window that has the keyboard now, when it is a listed one.
     #[serde(default)]
     pub foreground: Option<u64>,
+    /// The unlisted windows that cover listed ones (as in [`WindowsList::covers`]), when they changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub covers: Option<Vec<[i32; 4]>>,
 }
 
 /// `window.activate` / `window.close` params.

@@ -21,6 +21,14 @@ public struct SeamlessGeometry: Equatable, Sendable {
         self.backingScale = backingScale
     }
 
+    /// The part of guest rectangle `rect` on the guest display, or nil when none is: what a window's Mac window shows.
+    /// A window partly off the display shows its visible part (the texture has no pixels beyond it), and the size
+    /// comes from the display the host has, never from what the guest says.
+    public func visiblePart(of rect: CGRect) -> CGRect? {
+        let part = rect.intersection(CGRect(origin: .zero, size: guestSize))
+        return part.isNull || part.isEmpty ? nil : part
+    }
+
     /// Mac points per guest pixel.
     public var pointsPerPixel: CGFloat {
         guestSize.width > 0 ? screen.width / guestSize.width : 0

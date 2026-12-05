@@ -59,3 +59,18 @@ private func window(_ id: UInt64, _ rect: [Int32] = [10, 20, 300, 200], state: A
     #expect(changed.upserts.first?.frame == CGRect(x: 1, y: 2, width: 3, height: 4))
     #expect(changed.removed.isEmpty && changed.order == nil)
 }
+
+@Test func rectanglesNoWindowsDisplayHasAreNotShown() {
+    var model = SeamlessModel()
+    model.reset(
+        AgentWindowsList(
+            seq: 1,
+            windows: [window(1, [0, 0, -5, 10]), window(2, [40000, 0, 10, 10]), window(3, [32000, 0, 1000, 10]), window(4)],
+            covers: [[0, 1040, 1920, 40], [1, 2, 3], [0, 0, 0, 0]]))
+    #expect(model.shown.map(\.id) == [4])
+    #expect(model.covers == [CGRect(x: 0, y: 1040, width: 1920, height: 40)])
+    #expect(model.apply(AgentWindowsChanged(seq: 2, covers: [])) == .applied)
+    #expect(model.covers.isEmpty)
+    #expect(model.apply(AgentWindowsChanged(seq: 3)) == .applied)
+    #expect(model.covers.isEmpty)
+}

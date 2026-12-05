@@ -1127,6 +1127,22 @@
     "WindowsChanged": {
       "description": "guest → host notification: windows that appeared or changed, windows that went, and the new stacking\norder when it changed.",
       "properties": {
+        "covers": {
+          "description": "The unlisted windows that cover listed ones (as in [`WindowsList::covers`]), when they changed.",
+          "items": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "foreground": {
           "default": null,
           "description": "The window that has the keyboard now, when it is a listed one.",
@@ -1179,6 +1195,19 @@
     "WindowsList": {
       "description": "`windows.list` result.",
       "properties": {
+        "covers": {
+          "description": "`[x, y, width, height]` of other visible windows that are not listed (the taskbar, the Start menu, another\nsession's notification) but lie above a listed window and cross it: that window's picture shows them there.\nAt most [`crate::limits::MAX_WINDOWS`].",
+          "items": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
         "foreground": {
           "default": null,
           "description": "The window that has the keyboard, when it is one of them.",

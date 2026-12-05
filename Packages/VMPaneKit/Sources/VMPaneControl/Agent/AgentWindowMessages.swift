@@ -93,9 +93,14 @@ public struct AgentGuestWindow: Codable, Equatable, Sendable {
         topmost = try values.decodeIfPresent(Bool.self, forKey: .topmost) ?? false
     }
 
-    /// The rectangle, or nil when the guest sent something other than four numbers.
-    public var frame: CGRect? {
-        guard rect.count == 4 else { return nil }
+    /// The rectangle, or nil when it is none any Windows display has: not four numbers, inside out, or past ±32767.
+    public var frame: CGRect? { AgentGuestWindow.frame(rect) }
+
+    /// `[x, y, width, height]` as a rectangle, or nil when no Windows display has it.
+    public static func frame(_ rect: [Int32]) -> CGRect? {
+        guard rect.count == 4, rect[2] >= 0, rect[3] >= 0, rect.allSatisfy({ abs(Int($0)) <= 32767 }),
+            Int(rect[0]) + Int(rect[2]) <= 32767, Int(rect[1]) + Int(rect[3]) <= 32767
+        else { return nil }
         return CGRect(x: Int(rect[0]), y: Int(rect[1]), width: Int(rect[2]), height: Int(rect[3]))
     }
 }
@@ -105,11 +110,22 @@ public struct AgentWindowsList: Codable, Equatable, Sendable {
     /// Top to bottom.
     public var windows: [AgentGuestWindow]
     public var foreground: UInt64?
+    /// Unlisted windows (the taskbar, a notification) above a listed one that cross it: `[x, y, width, height]`.
+    public var covers: [[Int32]]
 
-    public init(seq: UInt64, windows: [AgentGuestWindow], foreground: UInt64? = nil) {
+    public init(seq: UInt64, windows: [AgentGuestWindow], foreground: UInt64? = nil, covers: [[Int32]] = []) {
         self.seq = seq
         self.windows = windows
         self.foreground = foreground
+        self.covers = covers
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        seq = try values.decode(UInt64.self, forKey: .seq)
+        windows = try values.decode([AgentGuestWindow].self, forKey: .windows)
+        foreground = try values.decodeIfPresent(UInt64.self, forKey: .foreground)
+        covers = try values.decodeIfPresent([[Int32]].self, forKey: .covers) ?? []
     }
 }
 
@@ -120,13 +136,19 @@ public struct AgentWindowsChanged: Codable, Equatable, Sendable {
     /// All windows' ids top to bottom, when the order changed.
     public var order: [UInt64]?
     public var foreground: UInt64?
+    /// The covers (`AgentWindowsList.covers`), when they changed.
+    public var covers: [[Int32]]?
 
-    public init(seq: UInt64, upserts: [AgentGuestWindow] = [], removed: [UInt64] = [], order: [UInt64]? = nil, foreground: UInt64? = nil) {
+    public init(
+        seq: UInt64, upserts: [AgentGuestWindow] = [], removed: [UInt64] = [], order: [UInt64]? = nil, foreground: UInt64? = nil,
+        covers: [[Int32]]? = nil
+    ) {
         self.seq = seq
         self.upserts = upserts
         self.removed = removed
         self.order = order
         self.foreground = foreground
+        self.covers = covers
     }
 
     public init(from decoder: Decoder) throws {
@@ -136,6 +158,7 @@ public struct AgentWindowsChanged: Codable, Equatable, Sendable {
         removed = try values.decodeIfPresent([UInt64].self, forKey: .removed) ?? []
         order = try values.decodeIfPresent([UInt64].self, forKey: .order)
         foreground = try values.decodeIfPresent(UInt64.self, forKey: .foreground)
+        covers = try values.decodeIfPresent([[Int32]].self, forKey: .covers)
     }
 }
 

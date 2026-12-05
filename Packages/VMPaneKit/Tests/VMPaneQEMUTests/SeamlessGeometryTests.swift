@@ -39,3 +39,11 @@ import Testing
         guestSize: CGSize(width: 1920, height: 1080), screen: CGRect(x: -1920, y: 200, width: 1920, height: 1080), backingScale: 1)
     #expect(geometry.windowFrame(for: CGRect(x: 0, y: 0, width: 100, height: 100)) == CGRect(x: -1920, y: 1180, width: 100, height: 100))
 }
+
+@Test func aWindowPartlyOffTheDisplayShowsItsVisiblePart() {
+    let geometry = SeamlessGeometry(
+        guestSize: CGSize(width: 2000, height: 1000), screen: CGRect(x: 0, y: 0, width: 1000, height: 500), backingScale: 2)
+    #expect(geometry.visiblePart(of: CGRect(x: -100, y: 900, width: 400, height: 300)) == CGRect(x: 0, y: 900, width: 300, height: 100))
+    #expect(geometry.visiblePart(of: CGRect(x: 2100, y: 0, width: 50, height: 50)) == nil)
+    #expect(geometry.visiblePart(of: CGRect(x: 10, y: 10, width: 20, height: 20)) == CGRect(x: 10, y: 10, width: 20, height: 20))
+}
