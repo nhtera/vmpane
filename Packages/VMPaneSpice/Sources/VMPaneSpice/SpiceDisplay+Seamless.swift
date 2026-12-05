@@ -28,6 +28,9 @@ final class SeamlessCropWindow: NSWindow {
     var takesKeyboard = true
     override var canBecomeKey: Bool { takesKeyboard }
     override var canBecomeMain: Bool { takesKeyboard }
+
+    /// Where the guest has the window, even under the menu bar: AppKit would push it down, off its picture.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 /// Seamless mode's Mac windows (spike S15): each guest app window in a borderless window of its own, drawn by a
@@ -107,11 +110,14 @@ public final class SeamlessCrops {
     }
 
     private func make(_ shown: SeamlessWindow) -> Crop {
-        let view = SpiceView(frame: .zero, device: owner.renderer.device)
+        // A Metal view (or its window) that starts at zero size never shows a frame, even once it is resized: both
+        // start at the window's size.
+        let frame = geometry?.windowFrame(for: shown.rect) ?? NSRect(x: 0, y: 0, width: 100, height: 100)
+        let view = SpiceView(frame: NSRect(origin: .zero, size: frame.size), device: owner.renderer.device)
         let renderer = CSMetalRenderer(metalKitView: view, commandQueue: owner.renderer.commandQueue)
+        let id = shown.id
         view.delegate = renderer
         view.input = input
-        let id = shown.id
         view.guestPointMapper = { [weak self, weak view] point in
             guard let self, let view, let geometry = self.geometry, let rect = self.crops[id]?.shown.rect else { return nil }
             let guest = geometry.guestPoint(point, inViewOfHeight: view.bounds.height, showing: rect)
@@ -119,7 +125,7 @@ public final class SeamlessCrops {
             return CGPoint(
                 x: min(max(guest.x, 0), geometry.guestSize.width - 1), y: min(max(guest.y, 0), geometry.guestSize.height - 1))
         }
-        let window = SeamlessCropWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = SeamlessCropWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.takesKeyboard = shown.kind != .popup
         window.level = shown.kind == .popup ? .popUpMenu : .normal
         window.hasShadow = true
@@ -149,6 +155,9 @@ public final class SeamlessCrops {
         let rect = crop.shown.rect
         crop.window.title = crop.shown.title
         crop.window.setFrame(geometry.windowFrame(for: rect), display: false)
+        // The renderer learns the drawable's size from this callback only; it read the size before the view was in a
+        // window (no backing scale yet).
+        crop.renderer.mtkView(crop.view, drawableSizeWillChange: crop.view.drawableSize)
         crop.renderer.viewportScale = geometry.viewportScale
         crop.renderer.viewportOrigin = geometry.viewportOrigin(for: rect)
     }

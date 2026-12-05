@@ -25,7 +25,10 @@ extension HelperDelegate {
                 await MainActor.run {
                     guard let guestSize = display.guestDisplaySize else { return }
                     let geometry = SeamlessGeometry(guestSize: guestSize, screen: screenFrame, backingScale: scale)
-                    crops.show(model.shown.compactMap(Self.seamlessWindow), foreground: model.foreground, geometry: geometry)
+                    let shown = model.shown.compactMap(Self.seamlessWindow)
+                    crops.show(shown, foreground: model.foreground, geometry: geometry)
+                    seamlessLog.debug(
+                        "seamless update \(model.seq ?? 0): \(shown.count) windows, guest \(Int(guestSize.width))x\(Int(guestSize.height))")
                 }
             }
         }
