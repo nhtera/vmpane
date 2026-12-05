@@ -60,6 +60,9 @@ extension AgentConnection {
             if request.method == AgentMethod.clipboardChanged && !allowClipboardNotice() {
                 return close(.violation("clipboard.changed faster than \(AgentLimits.maxClipboardChangedPerSecond)/s"))
             }
+            if request.method == AgentMethod.windowsChanged && !allowWindowsNotice() {
+                return close(.violation("windows.changed faster than \(AgentLimits.maxWindowsChangedPerSecond)/s"))
+            }
             guard request.method != AgentMethod.agentHeartbeat else { return }
             if case .dropped = notificationContinuation.yield(request) {
                 close(.violation("notifications faster than the host handles them"))
@@ -194,5 +197,12 @@ extension AgentConnection {
         clipboardNotices.removeAll { now - $0 > .seconds(1) }
         clipboardNotices.append(now)
         return clipboardNotices.count <= AgentLimits.maxClipboardChangedPerSecond
+    }
+
+    func allowWindowsNotice() -> Bool {
+        let now = ContinuousClock.now
+        windowsNotices.removeAll { now - $0 > .seconds(1) }
+        windowsNotices.append(now)
+        return windowsNotices.count <= AgentLimits.maxWindowsChangedPerSecond
     }
 }

@@ -30,6 +30,7 @@ mod screen;
 mod session_link;
 mod timesync;
 mod transport;
+mod wintrack;
 
 use std::future::Future;
 use std::path::PathBuf;

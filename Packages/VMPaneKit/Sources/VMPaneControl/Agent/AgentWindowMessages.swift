@@ -1,0 +1,146 @@
+import CoreGraphics
+import Foundation
+
+// MARK: display (seamless mode sets it)
+
+/// What `display.set` left the guest with: the driver's closest mode, and the text scale Windows took (nil: unchanged).
+public struct AgentDisplaySetResult: Codable, Equatable, Sendable {
+    public var widthPx: UInt32
+    public var heightPx: UInt32
+    public var scalePercent: UInt32?
+
+    public init(widthPx: UInt32, heightPx: UInt32, scalePercent: UInt32? = nil) {
+        self.widthPx = widthPx
+        self.heightPx = heightPx
+        self.scalePercent = scalePercent
+    }
+}
+
+public struct AgentDisplaySetParams: Codable, Equatable, Sendable {
+    public var widthPx: UInt32
+    public var heightPx: UInt32
+    public var scale: Double
+
+    public init(widthPx: UInt32, heightPx: UInt32, scale: Double = 1) {
+        self.widthPx = widthPx
+        self.heightPx = heightPx
+        self.scale = scale
+    }
+}
+
+// MARK: windows (seamless mode)
+
+/// One of the guest's top-level windows. Every string is the guest's: untrusted.
+public struct AgentGuestWindow: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        case normal, dialog, popup, menu, tooltip
+        /// A kind this host does not know (a newer agent): shown as a normal window.
+        case unknown
+
+        public init(from decoder: Decoder) throws {
+            self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
+
+    public enum State: String, Codable, Sendable {
+        case normal, minimized, maximized, unknown
+
+        public init(from decoder: Decoder) throws {
+            self = State(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
+
+    public var id: UInt64
+    public var pid: UInt32
+    /// The program's file name, lowercase (`notepad.exe`).
+    public var app: String
+    public var title: String
+    public var `class`: String
+    /// `[x, y, width, height]` in guest display pixels, origin top left.
+    public var rect: [Int32]
+    public var kind: Kind
+    public var state: State
+    public var owner: UInt64?
+    public var topmost: Bool
+
+    public init(
+        id: UInt64, pid: UInt32 = 0, app: String = "", title: String = "", class: String = "", rect: [Int32],
+        kind: Kind = .normal, state: State = .normal, owner: UInt64? = nil, topmost: Bool = false
+    ) {
+        self.id = id
+        self.pid = pid
+        self.app = app
+        self.title = title
+        self.class = `class`
+        self.rect = rect
+        self.kind = kind
+        self.state = state
+        self.owner = owner
+        self.topmost = topmost
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UInt64.self, forKey: .id)
+        pid = try values.decodeIfPresent(UInt32.self, forKey: .pid) ?? 0
+        app = try values.decodeIfPresent(String.self, forKey: .app) ?? ""
+        title = try values.decodeIfPresent(String.self, forKey: .title) ?? ""
+        `class` = try values.decodeIfPresent(String.self, forKey: .class) ?? ""
+        rect = try values.decode([Int32].self, forKey: .rect)
+        kind = try values.decodeIfPresent(Kind.self, forKey: .kind) ?? .normal
+        state = try values.decodeIfPresent(State.self, forKey: .state) ?? .normal
+        owner = try values.decodeIfPresent(UInt64.self, forKey: .owner)
+        topmost = try values.decodeIfPresent(Bool.self, forKey: .topmost) ?? false
+    }
+
+    /// The rectangle, or nil when the guest sent something other than four numbers.
+    public var frame: CGRect? {
+        guard rect.count == 4 else { return nil }
+        return CGRect(x: Int(rect[0]), y: Int(rect[1]), width: Int(rect[2]), height: Int(rect[3]))
+    }
+}
+
+public struct AgentWindowsList: Codable, Equatable, Sendable {
+    public var seq: UInt64
+    /// Top to bottom.
+    public var windows: [AgentGuestWindow]
+    public var foreground: UInt64?
+
+    public init(seq: UInt64, windows: [AgentGuestWindow], foreground: UInt64? = nil) {
+        self.seq = seq
+        self.windows = windows
+        self.foreground = foreground
+    }
+}
+
+public struct AgentWindowsChanged: Codable, Equatable, Sendable {
+    public var seq: UInt64
+    public var upserts: [AgentGuestWindow]
+    public var removed: [UInt64]
+    /// All windows' ids top to bottom, when the order changed.
+    public var order: [UInt64]?
+    public var foreground: UInt64?
+
+    public init(seq: UInt64, upserts: [AgentGuestWindow] = [], removed: [UInt64] = [], order: [UInt64]? = nil, foreground: UInt64? = nil) {
+        self.seq = seq
+        self.upserts = upserts
+        self.removed = removed
+        self.order = order
+        self.foreground = foreground
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        seq = try values.decode(UInt64.self, forKey: .seq)
+        upserts = try values.decodeIfPresent([AgentGuestWindow].self, forKey: .upserts) ?? []
+        removed = try values.decodeIfPresent([UInt64].self, forKey: .removed) ?? []
+        order = try values.decodeIfPresent([UInt64].self, forKey: .order)
+        foreground = try values.decodeIfPresent(UInt64.self, forKey: .foreground)
+    }
+}
+
+public struct AgentWindowIDParams: Codable, Equatable, Sendable {
+    public var id: UInt64
+
+    public init(id: UInt64) { self.id = id }
+}

@@ -18,6 +18,7 @@ pub mod serial;
 pub mod service;
 pub mod session;
 mod uia;
+pub mod wintrack;
 pub use drag::drag_probe;
 pub use net::{interfaces, listening_ports};
 pub use uia::screen_elements;
