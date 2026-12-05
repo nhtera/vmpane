@@ -9,6 +9,7 @@ public struct VMWindowView: View {
     @Bindable var model: HelperViewModel
     /// Sends ⌘-shortcuts to the guest (true) or leaves them with the Mac; nil when the display cannot.
     let captureKeys: (@MainActor (Bool) -> Void)?
+    let captureStyle: KeyCaptureStyle
     @State private var settings: SettingsModel?
     @State private var snapshots: SnapshotsModel?
     @State private var capturing = false
@@ -17,10 +18,14 @@ public struct VMWindowView: View {
     /// The content's height: sheets fit in it instead of hanging below a small window.
     @State private var room = CGSize(width: 800, height: 600)
 
-    public init(display: NSView, model: HelperViewModel, captureKeys: (@MainActor (Bool) -> Void)? = nil) {
+    public init(
+        display: NSView, model: HelperViewModel, captureKeys: (@MainActor (Bool) -> Void)? = nil,
+        captureStyle: KeyCaptureStyle = .systemKeys
+    ) {
         self.display = display
         self.model = model
         self.captureKeys = captureKeys
+        self.captureStyle = captureStyle
     }
 
     private var capture: Binding<Bool> {
@@ -76,7 +81,7 @@ public struct VMWindowView: View {
                 }
                 if let banner = model.toolsBanner { GuestToolsBannerView(banner: banner, model: model).transition(.opacity) }
                 if hud {
-                    CaptureHUD(capturing: capturing)
+                    CaptureHUD(capturing: capturing, style: captureStyle)
                         .transition(.opacity)
                 } else if let notice = model.notice {
                     Label(notice, systemImage: notice == HelperViewModel.accessibilityHint ? "hand.raised.fill" : "checkmark.circle.fill")
@@ -110,7 +115,7 @@ public struct VMWindowView: View {
                 VMToolbar.screenshotButton(model)
                 if captureKeys != nil {
                     Toggle("Capture Keyboard", systemImage: "command", isOn: capture)
-                        .help(capturing ? "Give ⌘-shortcuts back to the Mac" : "Send ⌘-shortcuts (⌘-Tab, ⌘Q…) to the VM")
+                        .help(captureStyle.help(capturing: capturing))
                 }
                 Button("Snapshots", systemImage: "clock.arrow.circlepath") { snapshots = model.snapshotsModel() }
                     .help("Take, restore and delete snapshots")
@@ -167,9 +172,11 @@ public enum VMWindowContent {
     static let minimumHeight: CGFloat = 340
 
     public static func install(
-        in window: NSWindow, display: NSView, model: HelperViewModel, captureKeys: (@MainActor (Bool) -> Void)? = nil
+        in window: NSWindow, display: NSView, model: HelperViewModel, captureKeys: (@MainActor (Bool) -> Void)? = nil,
+        captureStyle: KeyCaptureStyle = .systemKeys
     ) {
-        let hosting = NSHostingController(rootView: VMWindowView(display: display, model: model, captureKeys: captureKeys))
+        let hosting = NSHostingController(
+            rootView: VMWindowView(display: display, model: model, captureKeys: captureKeys, captureStyle: captureStyle))
         hosting.sceneBridgingOptions = [.toolbars, .title]
         hosting.sizingOptions = []  // the window keeps its size and aspect; SwiftUI does not resize it
         let size = window.contentLayoutRect.size
@@ -317,24 +324,6 @@ struct LowMemoryBanner: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityIdentifier("low-memory-warning")
-    }
-}
-
-/// Says where ⌘-shortcuts go, for a moment after the keyboard capture changes.
-struct CaptureHUD: View {
-    let capturing: Bool
-
-    var body: some View {
-        Label(
-            capturing
-                ? "⌘-shortcuts go to the VM. Click ⌘ in the toolbar to give them back."
-                : "⌘-shortcuts stay with the Mac.",
-            systemImage: capturing ? "command.circle.fill" : "command.circle"
-        )
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.regularMaterial, in: Capsule())
-        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
