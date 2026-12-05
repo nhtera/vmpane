@@ -1,0 +1,173 @@
+import Foundation
+import VMPaneControl
+import VMPaneCore
+
+/// What seamless mode hears from the agent connection.
+enum SeamlessEvent: Sendable {
+    /// An agent with the `windows` cap connected.
+    case connected
+    case changed(AgentWindowsChanged)
+    case disconnected
+    /// Time passed (lists are retried, and repeated when nothing changes for a while).
+    case tick
+}
+
+/// Seamless mode (Windows guests; spike S15): the guest's app windows as a `SeamlessModel`, the guest display sized to
+/// the Mac screen, and the window calls the Mac side makes.
+extension HelperController {
+    /// The guest display size and text scale seamless mode asks for (the Mac screen's pixels and backing scale).
+    public struct SeamlessDisplay: Sendable, Equatable {
+        public var widthPx: UInt32
+        public var heightPx: UInt32
+        public var scale: Double
+        /// Where maximized guest windows go, in guest pixels: the Mac screen's visible part (no menu bar or Dock).
+        public var workArea: CGRect?
+
+        public init(widthPx: UInt32, heightPx: UInt32, scale: Double, workArea: CGRect? = nil) {
+            self.widthPx = widthPx
+            self.heightPx = heightPx
+            self.scale = scale
+            self.workArea = workArea
+        }
+    }
+
+    /// How often the windows are listed again without a change: a new session helper in the guest (sign-out and back)
+    /// sends no changes until it is asked for the list.
+    static let seamlessRelist: Duration = .seconds(6)
+    static let seamlessTick: Duration = .seconds(2)
+
+    /// Runs seamless mode until cancelled: on each agent connection sets the display (`display`, when given), lists the
+    /// windows, then applies their changes, calling `update` with the model after each (an empty one while no agent
+    /// is connected). Call it once.
+    public func runSeamless(
+        display: SeamlessDisplay?, update: @escaping @Sendable (SeamlessModel, AgentDisplaySetResult?) async -> Void
+    ) async {
+        var model = SeamlessModel()
+        var shownDisplay: AgentDisplaySetResult?
+        var connected = await agentHub.status.peer?.hello.caps?.contains(AgentCap.windows) == true
+        var listed = false
+        var quietTicks = 0
+        let continuation = seamlessEvents.continuation
+        let ticker = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.seamlessTick)
+                continuation.yield(.tick)
+            }
+        }
+        defer { ticker.cancel() }
+        continuation.yield(.tick)
+        for await event in seamlessEvents.stream {
+            switch event {
+            case .connected:
+                connected = true
+                listed = false
+                shownDisplay = nil
+            case .disconnected:
+                connected = false
+                listed = false
+                model = SeamlessModel()
+                await update(model, nil)
+            case .changed(let changed):
+                quietTicks = 0
+                if model.apply(changed) == .applied {
+                    await update(model, shownDisplay)
+                } else {
+                    listed = false
+                }
+            case .tick:
+                quietTicks += 1
+                if Self.seamlessTick * quietTicks >= Self.seamlessRelist { listed = false }
+            }
+            guard connected, !listed else { continue }
+            if let display, shownDisplay == nil {
+                shownDisplay = await seamlessSetDisplay(display)
+                if shownDisplay != nil { await seamlessShell(enabled: true, workArea: display.workArea) }
+            }
+            if let list = await seamlessList() {
+                model.reset(list)
+                listed = true
+                quietTicks = 0
+                await update(model, shownDisplay)
+            }
+        }
+    }
+
+    /// `windows.list`, or nil without an agent, a signed-in user or the cap.
+    func seamlessList() async -> AgentWindowsList? {
+        guard let connection = await agentHub.connection else { return nil }
+        do {
+            let call = try await connection.call(AgentMethod.windowsList, [:], timeout: .seconds(5))
+            return try RPCParams.decode(AgentWindowsList.self, from: call.result).get()
+        } catch {
+            Self.log.debug("windows.list failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    func seamlessSetDisplay(_ display: SeamlessDisplay) async -> AgentDisplaySetResult? {
+        guard let connection = await agentHub.connection else { return nil }
+        let params = AgentDisplaySetParams(widthPx: display.widthPx, heightPx: display.heightPx, scale: display.scale)
+        do {
+            let call = try await connection.call(AgentMethod.displaySet, RPCParams.encode(params).get(), timeout: .seconds(20))
+            let result = try RPCParams.decode(AgentDisplaySetResult.self, from: call.result).get()
+            let scale = result.scalePercent.map { "\($0)%" } ?? "an unchanged scale"
+            Self.log.notice("seamless display \(result.widthPx)x\(result.heightPx) at \(scale, privacy: .public)")
+            return result
+        } catch {
+            Self.log.error("display.set failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Seamless mode's display: virtio-gpu (only it changes mode), and the VM's display size the Mac screen's pixels,
+    /// which virtio-gpu offers the guest as its preferred mode. Saved in the config; true when a change waits for the
+    /// next start (the VM runs).
+    public func seamlessPrepareConfig(widthPx: Int, heightPx: Int) async -> Bool {
+        guard config.backend == .qemu else { return false }
+        let gpuChange = config.qemu?.fields.gpu != .virtio
+        let sizeChange = config.display.fields.widthPx != widthPx || config.display.fields.heightPx != heightPx
+        guard gpuChange || sizeChange else { return false }
+        let patch: JSONValue = .object([
+            "display": .object(["widthPx": .int(Int64(widthPx)), "heightPx": .int(Int64(heightPx))]),
+            "qemu": .object(["gpu": .string(QEMUConfig.GPU.virtio.rawValue)]),
+        ])
+        let running = [.running, .paused].contains(state)
+        if case .failure(let error) = await applySettings(.object(["patch": patch])) {
+            Self.log.error("seamless mode cannot set the VM's display: \(error.message, privacy: .public)")
+            return false
+        }
+        Self.log.notice("seamless display \(widthPx)x\(heightPx) on virtio-gpu\(running ? " from the next start" : "", privacy: .public)")
+        return running
+    }
+
+    /// Readies the guest desktop (taskbar hidden, the work area, transparency off), or puts it back.
+    public func seamlessShell(enabled: Bool, workArea: CGRect? = nil) async {
+        guard let connection = await agentHub.connection else { return }
+        let area = workArea.map { [Int32($0.minX), Int32($0.minY), Int32($0.width), Int32($0.height)] }
+        do {
+            let params = try RPCParams.encode(AgentShellSeamlessParams(enabled: enabled, workArea: area)).get()
+            _ = try await connection.call(AgentMethod.shellSeamless, params, timeout: .seconds(10))
+        } catch {
+            Self.log.notice("shell.seamless failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Brings a guest window to the front with the keyboard (a Mac window of it became key).
+    public func seamlessActivate(_ id: UInt64) async {
+        await seamlessWindowCall(AgentMethod.windowActivate, id)
+    }
+
+    /// Asks a guest window to close (its Mac window's close).
+    public func seamlessClose(_ id: UInt64) async {
+        await seamlessWindowCall(AgentMethod.windowClose, id)
+    }
+
+    private func seamlessWindowCall(_ method: String, _ id: UInt64) async {
+        guard let connection = await agentHub.connection else { return }
+        do {
+            _ = try await connection.call(method, RPCParams.encode(AgentWindowIDParams(id: id)).get(), timeout: .seconds(5))
+        } catch {
+            Self.log.notice("\(method, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+}

@@ -29,6 +29,13 @@ NS_ASSUME_NONNULL_BEGIN
 /// @param mtkView The MetalKit View
 - (nonnull instancetype)initWithMetalKitView:(nonnull MTKView *)mtkView;
 
+/// VMPane: create a renderer that submits on `commandQueue` (nil: a queue of its own). Renderers of one display that
+/// share the queue draw only after the texture copy committed before them (Metal runs one queue's buffers in order),
+/// so none draws a frame the copy has not finished.
+/// @param mtkView The MetalKit View
+/// @param commandQueue The queue to share, or nil
+- (nonnull instancetype)initWithMetalKitView:(nonnull MTKView *)mtkView commandQueue:(nullable id<MTLCommandQueue>)commandQueue;
+
 /// Modify upscaler and downscaler settings
 /// @param upscaler Upscaler to use
 /// @param downscaler Downscaler to use

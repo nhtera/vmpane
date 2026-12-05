@@ -33,6 +33,8 @@ extension HelperController {
             Self.log.notice("guest agent \(peer.hello.agentVersion, privacy: .public) connected (\(peer.hello.os, privacy: .public))")
             let execs = agentExecs
             let clipboard = clipboardAttach(connection, peer: peer)
+            let seamless = seamlessEvents.continuation
+            if peer.hello.caps?.contains(AgentCap.windows) == true { seamless.yield(.connected) }
             Task {
                 for await notice in connection.notifications {
                     switch notice.method {
@@ -43,6 +45,10 @@ extension HelperController {
                     case AgentMethod.clipboardChanged:
                         // Not awaited: a fetch's guest commands (a folder's listing) end with notices from this loop.
                         Task { await clipboard?.guestChanged() }
+                    case AgentMethod.windowsChanged:
+                        if case .success(let changed) = RPCParams.decode(AgentWindowsChanged.self, from: notice.params) {
+                            seamless.yield(.changed(changed))
+                        }
                     default:
                         break
                     }
@@ -56,6 +62,7 @@ extension HelperController {
             mapSharesDrive(connection, peer: peer)
             broadcastAgent(connected: true)
         case .disconnected:
+            seamlessEvents.continuation.yield(.disconnected)
             let bridge = clipboardBridge
             Task { await bridge?.attach(nil) }
             broadcastAgent(connected: false)

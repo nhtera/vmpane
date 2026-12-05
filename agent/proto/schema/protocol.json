@@ -183,6 +183,7 @@
       "type": "object"
     },
     "DisplaySetParams": {
+      "description": "`display.set` params: the guest display's size in pixels and the text scale to go with it ([`cap::DISPLAY`],\nWindows guests on virtio-gpu; served by the session helper).",
       "properties": {
         "heightPx": {
           "format": "uint32",
@@ -191,9 +192,37 @@
         },
         "scale": {
           "default": 1.0,
-          "description": "Backing scale (1 or 2); the agent picks the closest mode.",
+          "description": "Backing scale of the Mac screen (1 or 2): the guest's text scale follows it (2 is Windows' 200%).",
           "format": "double",
           "type": "number"
+        },
+        "widthPx": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "widthPx",
+        "heightPx"
+      ],
+      "type": "object"
+    },
+    "DisplaySetResult": {
+      "description": "`display.set` result: what the guest now has. The size is the closest mode the display driver offers when it\nhas no mode of the size asked; the scale is what Windows took, or absent when it could not be set.",
+      "properties": {
+        "heightPx": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scalePercent": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "widthPx": {
           "format": "uint32",
@@ -571,6 +600,75 @@
       ],
       "type": "object"
     },
+    "GuestWindow": {
+      "description": "One top-level window of the signed-in user's desktop. Every string comes from the guest: untrusted.",
+      "properties": {
+        "app": {
+          "description": "The program's file name (`notepad.exe`), lowercase.",
+          "type": "string"
+        },
+        "class": {
+          "description": "The window class (`Notepad`, `#32768` for menus), cut like the title.",
+          "type": "string"
+        },
+        "id": {
+          "description": "The guest's handle for it (an HWND), stable while it exists.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/WindowKind"
+        },
+        "owner": {
+          "description": "The window that owns it (a dialog's or a menu's app window), when that is listed too.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pid": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rect": {
+          "description": "`[x, y, width, height]` in display pixels, origin top left: the window as drawn, without its invisible\nresize borders.",
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/WindowState"
+        },
+        "title": {
+          "description": "Cut to [`crate::limits::WINDOW_MAX_TITLE`] characters.",
+          "type": "string"
+        },
+        "topmost": {
+          "default": false,
+          "description": "Kept above other windows (`WS_EX_TOPMOST`).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "pid",
+        "app",
+        "title",
+        "class",
+        "rect",
+        "kind",
+        "state"
+      ],
+      "type": "object"
+    },
     "HelloParams": {
       "description": "guest → host, first on every connection. The host answers with the highest version in\n`[max(minProto, hostMin), min(proto, hostMax)]`, or `protoUnsupported`.",
       "properties": {
@@ -928,6 +1026,32 @@
       ],
       "type": "object"
     },
+    "ShellSeamlessParams": {
+      "description": "`shell.seamless` params.",
+      "properties": {
+        "on": {
+          "description": "On: hide the taskbar, set the work area, turn transparency effects off. Off: put back what was there.",
+          "type": "boolean"
+        },
+        "workArea": {
+          "description": "`[x, y, width, height]` in display pixels where maximized windows go (the Mac screen's visible part); the\nwhole display when absent.",
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
     "Signal": {
       "oneOf": [
         {
@@ -972,6 +1096,173 @@
         "bytes"
       ],
       "type": "object"
+    },
+    "WindowIdParams": {
+      "description": "`window.activate` / `window.close` params.",
+      "properties": {
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "WindowKind": {
+      "description": "What a guest window is, as its styles tell.",
+      "oneOf": [
+        {
+          "enum": [
+            "tooltip"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "normal",
+          "description": "An app's own window, with a title bar or without one (frameless apps).",
+          "type": "string"
+        },
+        {
+          "const": "dialog",
+          "description": "A window owned by another, with a title bar: a dialog.",
+          "type": "string"
+        },
+        {
+          "const": "popup",
+          "description": "A borderless pop-up: a drop-down list, a flyout, a splash screen.",
+          "type": "string"
+        },
+        {
+          "const": "menu",
+          "description": "A menu (context menus, menu bar menus).",
+          "type": "string"
+        }
+      ]
+    },
+    "WindowState": {
+      "enum": [
+        "normal",
+        "minimized",
+        "maximized"
+      ],
+      "type": "string"
+    },
+    "WindowsChanged": {
+      "description": "guest → host notification: windows that appeared or changed, windows that went, and the new stacking\norder when it changed.",
+      "properties": {
+        "covers": {
+          "description": "The unlisted windows that cover listed ones (as in [`WindowsList::covers`]), when they changed.",
+          "items": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "foreground": {
+          "default": null,
+          "description": "The window that has the keyboard now, when it is a listed one.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "order": {
+          "description": "All listed windows' ids, top to bottom, when the order changed (or windows came or went).",
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "removed": {
+          "default": [],
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "seq": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "upserts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/GuestWindow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "seq"
+      ],
+      "type": "object"
+    },
+    "WindowsList": {
+      "description": "`windows.list` result.",
+      "properties": {
+        "covers": {
+          "description": "`[x, y, width, height]` of other visible windows that are not listed (the taskbar, the Start menu, another\nsession's notification) but lie above a listed window and cross it: that window's picture shows them there.\nAt most [`crate::limits::MAX_WINDOWS`].",
+          "items": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "foreground": {
+          "default": null,
+          "description": "The window that has the keyboard, when it is one of them.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "seq": {
+          "description": "Counts up with every change; a `windows.changed` whose `seq` is not one more than the last one seen\nmeans a notification was missed: list again.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "windows": {
+          "description": "Top to bottom, at most [`crate::limits::MAX_WINDOWS`].",
+          "items": {
+            "$ref": "#/$defs/GuestWindow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "seq",
+        "windows"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1003,7 +1294,8 @@
     "maxJsonDepth": 32,
     "maxJsonFrame": 1048576,
     "maxOpenStreams": 16,
-    "maxString": 65536
+    "maxString": 65536,
+    "maxWindowsChangedPerSecond": 30
   },
   "methods": {
     "agent.heartbeat": {
@@ -1068,7 +1360,7 @@
         "$ref": "#/$defs/DisplaySetParams"
       },
       "result": {
-        "$ref": "#/$defs/Empty"
+        "$ref": "#/$defs/DisplaySetResult"
       }
     },
     "drag.probe": {
@@ -1271,6 +1563,17 @@
         "$ref": "#/$defs/SessionStateResult"
       }
     },
+    "shell.seamless": {
+      "cap": "windows",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/ShellSeamlessParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
     "time.set": {
       "cap": "time",
       "direction": "hostToGuest",
@@ -1288,6 +1591,46 @@
       "kind": "notification",
       "params": {
         "$ref": "#/$defs/TransportAck"
+      }
+    },
+    "window.activate": {
+      "cap": "windows",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/WindowIdParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "window.close": {
+      "cap": "windows",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/WindowIdParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "windows.changed": {
+      "direction": "guestToHost",
+      "kind": "notification",
+      "params": {
+        "$ref": "#/$defs/WindowsChanged"
+      }
+    },
+    "windows.list": {
+      "cap": "windows",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/WindowsList"
       }
     }
   },

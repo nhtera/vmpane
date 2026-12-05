@@ -1,0 +1,76 @@
+import CoreGraphics
+import Foundation
+import Testing
+import VMPaneControl
+
+@testable import VMPaneHost
+
+private func window(_ id: UInt64, _ rect: [Int32] = [10, 20, 300, 200], state: AgentGuestWindow.State = .normal) -> AgentGuestWindow {
+    AgentGuestWindow(id: id, app: "notepad.exe", title: "W\(id)", rect: rect, state: state)
+}
+
+@Test func aListShowsItsWindowsTopToBottomWithoutMinimizedOrEmptyOnes() {
+    var model = SeamlessModel()
+    model.reset(
+        AgentWindowsList(
+            seq: 4, windows: [window(1), window(2, state: .minimized), window(3, [0, 0, 0, 10]), window(4), window(5, [1, 2])],
+            foreground: 4))
+    #expect(model.shown.map(\.id) == [1, 4])
+    #expect(model.foreground == 4)
+    #expect(model.seq == 4)
+}
+
+@Test func changesApplyInOrderAndAGapAsksForAList() {
+    var model = SeamlessModel()
+    #expect(model.apply(AgentWindowsChanged(seq: 1)) == .needsList)
+    model.reset(AgentWindowsList(seq: 1, windows: [window(1), window(2)], foreground: 1))
+
+    let moved = window(2, [50, 60, 300, 200])
+    #expect(model.apply(AgentWindowsChanged(seq: 2, upserts: [moved], foreground: 1)) == .applied)
+    #expect(model.windows[2]?.rect == [50, 60, 300, 200])
+    #expect(model.shown.map(\.id) == [1, 2])
+
+    #expect(model.apply(AgentWindowsChanged(seq: 3, upserts: [window(3)], removed: [1], order: [3, 2], foreground: 3)) == .applied)
+    #expect(model.shown.map(\.id) == [3, 2])
+    #expect(model.foreground == 3)
+
+    // seq 4 never came: nothing of seq 5 is applied.
+    #expect(model.apply(AgentWindowsChanged(seq: 5, removed: [3], foreground: nil)) == .needsList)
+    #expect(model.shown.map(\.id) == [3, 2])
+}
+
+@Test func theGuestCannotMakeTheModelNameWindowsItDoesNotHave() {
+    var model = SeamlessModel()
+    model.reset(AgentWindowsList(seq: 1, windows: [window(1), window(1), window(2)], foreground: 99))
+    #expect(model.order == [1, 2])
+    #expect(model.foreground == nil)
+    // An order with unknown and repeated ids, and a new window it forgot: the model keeps only what it has.
+    #expect(model.apply(AgentWindowsChanged(seq: 2, upserts: [window(3)], order: [2, 77, 2, 1], foreground: 77)) == .applied)
+    #expect(model.order == [3, 2, 1])
+    #expect(model.foreground == nil)
+}
+
+@Test func windowsDecodeLeniently() throws {
+    let json = Data(
+        #"{"seq":3,"upserts":[{"id":12,"rect":[1,2,3,4],"kind":"sheet","state":"fullscreen","extra":true}],"foreground":12}"#.utf8)
+    let changed = try JSONDecoder().decode(AgentWindowsChanged.self, from: json)
+    #expect(changed.upserts.first?.kind == .unknown)
+    #expect(changed.upserts.first?.state == .unknown)
+    #expect(changed.upserts.first?.frame == CGRect(x: 1, y: 2, width: 3, height: 4))
+    #expect(changed.removed.isEmpty && changed.order == nil)
+}
+
+@Test func rectanglesNoWindowsDisplayHasAreNotShown() {
+    var model = SeamlessModel()
+    model.reset(
+        AgentWindowsList(
+            seq: 1,
+            windows: [window(1, [0, 0, -5, 10]), window(2, [40000, 0, 10, 10]), window(3, [32000, 0, 1000, 10]), window(4)],
+            covers: [[0, 1040, 1920, 40], [1, 2, 3], [0, 0, 0, 0]]))
+    #expect(model.shown.map(\.id) == [4])
+    #expect(model.covers == [CGRect(x: 0, y: 1040, width: 1920, height: 40)])
+    #expect(model.apply(AgentWindowsChanged(seq: 2, covers: [])) == .applied)
+    #expect(model.covers.isEmpty)
+    #expect(model.apply(AgentWindowsChanged(seq: 3)) == .applied)
+    #expect(model.covers.isEmpty)
+}

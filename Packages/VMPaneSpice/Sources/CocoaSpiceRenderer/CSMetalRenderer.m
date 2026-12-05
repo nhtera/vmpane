@@ -110,6 +110,9 @@ NS_ASSUME_NONNULL_END
 
     // The command Queue from which we'll obtain command buffers
     id<MTLCommandQueue> _commandQueue;
+
+    // VMPane: the view, to ask an on-demand view (enableSetNeedsDisplay) for a draw
+    __weak MTKView *_view;
 }
 
 @synthesize device = _device;
@@ -120,12 +123,18 @@ NS_ASSUME_NONNULL_END
 /// Initialize with the MetalKit view from which we'll obtain our Metal device
 - (nonnull instancetype)initWithMetalKitView:(nonnull MTKView *)mtkView
 {
+    return [self initWithMetalKitView:mtkView commandQueue:nil];
+}
+
+- (nonnull instancetype)initWithMetalKitView:(nonnull MTKView *)mtkView commandQueue:(nullable id<MTLCommandQueue>)commandQueue
+{
     self = [super init];
     if(self)
     {
         NSError *error = NULL;
         
         _device = mtkView.device;
+        _view = mtkView;
         [self _setViewportCGSize:mtkView.drawableSize];
         _renderCompletions = [NSMutableArray array];
         _viewportScale = 1.0f;
@@ -164,8 +173,8 @@ NS_ASSUME_NONNULL_END
                                                                  error:&error];
         NSAssert(_pipelineState, @"Failed to create pipeline state to render to texture: %@", error);
 
-        // Create the command queue
-        _commandQueue = [_device newCommandQueue];
+        // Create the command queue (VMPane: or share the one given)
+        _commandQueue = commandQueue ?: [_device newCommandQueue];
 
         // Sampler
         [self _initializeUpscaler:MTLSamplerMinMagFilterLinear downscaler:MTLSamplerMinMagFilterLinear];
@@ -209,7 +218,7 @@ NS_ASSUME_NONNULL_END
         _viewportOrigin = viewportOrigin;
         dispatch_async(dispatch_get_main_queue(), ^{
             self.renderViewportOrigin = viewportOrigin;
-            self.renderNeedsUpdate = YES;
+            [self _setNeedsUpdate];
         });
     }
 }
@@ -219,8 +228,17 @@ NS_ASSUME_NONNULL_END
         _viewportScale = viewportScale;
         dispatch_async(dispatch_get_main_queue(), ^{
             self.renderViewportScale = viewportScale;
-            self.renderNeedsUpdate = YES;
+            [self _setNeedsUpdate];
         });
+    }
+}
+
+/// VMPane: marks the frame stale, and asks a view that draws only on demand for a draw. Must be called from main thread
+- (void)_setNeedsUpdate {
+    self.renderNeedsUpdate = YES;
+    MTKView *view = _view;
+    if (view.enableSetNeedsDisplay) {
+        view.needsDisplay = YES;
     }
 }
 
@@ -357,7 +375,7 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
             [self _addDrawCompletion:completion];
         }
         self.renderSourceData = sourceData;
-        self.renderNeedsUpdate = YES;
+        [self _setNeedsUpdate];
     });
 }
 
@@ -376,7 +394,7 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
             [self _addDrawCompletion:completion];
         }
         self.renderSourceData = sourceData;
-        self.renderNeedsUpdate = YES;
+        [self _setNeedsUpdate];
     });
 }
 
@@ -384,6 +402,9 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
     dispatch_async(dispatch_get_main_queue(), ^{
         self.renderSourceData = nil;
         self.renderNeedsUpdate = NO;
+        // VMPane: the display waits for every renderer's draws before it copies the next frame; a renderer removed
+        // before its view drew again (its window closed) would hold it forever.
+        [self _completeDraw];
     });
 }
 

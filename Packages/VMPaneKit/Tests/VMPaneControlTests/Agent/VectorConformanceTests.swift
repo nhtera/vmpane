@@ -168,6 +168,7 @@ private func expectation(for result: Result<RPCMessage, AgentCodec.DecodeError>)
     #expect(limits["maxString"]?.intValue == Int64(AgentLimits.maxString))
     #expect(limits["maxClipboardBytes"]?.intValue == Int64(AgentLimits.maxClipboardBytes))
     #expect(limits["maxClipboardChangedPerSecond"]?.intValue == Int64(AgentLimits.maxClipboardChangedPerSecond))
+    #expect(limits["maxWindowsChangedPerSecond"]?.intValue == Int64(AgentLimits.maxWindowsChangedPerSecond))
     #expect(limits["freezeDefaultTimeoutMs"]?.intValue == Int64(AgentLimits.freezeDefaultTimeoutMs))
     #expect(limits["freezeMaxTimeoutMs"]?.intValue == Int64(AgentLimits.freezeMaxTimeoutMs))
     #expect(schema["proto"]?.intValue == Int64(AgentLimits.proto))
@@ -193,7 +194,8 @@ private func expectation(for result: Result<RPCMessage, AgentCodec.DecodeError>)
         AgentMethod.sessionReveal, AgentMethod.clipboardGet, AgentMethod.clipboardSet, AgentMethod.clipboardChanged,
         AgentMethod.displaySet, AgentMethod.timeSet, AgentMethod.powerShutdown, AgentMethod.netAddrs,
         AgentMethod.portsListening, AgentMethod.fsFreeze, AgentMethod.fsThaw, AgentMethod.screenElements,
-        AgentMethod.sessionState, AgentMethod.dragProbe, AgentMethod.inputIdle,
+        AgentMethod.sessionState, AgentMethod.dragProbe, AgentMethod.inputIdle, AgentMethod.windowsList,
+        AgentMethod.windowsChanged, AgentMethod.windowActivate, AgentMethod.windowClose, AgentMethod.shellSeamless,
     ]
     #expect(Set(swift) == Set(methods.keys))
     let fromGuest = methods.filter { $0.value["direction"] == "guestToHost" }.map(\.key)

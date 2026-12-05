@@ -28,6 +28,11 @@ pub const FREEZE_MAX_TIMEOUT_MS: u64 = 60_000;
 pub const SCREEN_MAX_ELEMENTS: u32 = 800;
 pub const SCREEN_MAX_NAME: usize = 120;
 pub const SCREEN_MAX_DEPTH: u32 = 12;
+/// `windows.list` and `windows.changed`: at most this many windows; titles and classes this many characters.
+pub const MAX_WINDOWS: usize = 256;
+pub const WINDOW_MAX_TITLE: usize = 256;
+/// `windows.changed` notifications the host accepts per second before it drops the connection.
+pub const MAX_WINDOWS_CHANGED_PER_SECOND: u32 = 30;
 
 /// The limits as a value, for the generated schema.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -40,6 +45,7 @@ pub struct Limits {
     pub max_string: usize,
     pub max_clipboard_bytes: u64,
     pub max_clipboard_changed_per_second: u32,
+    pub max_windows_changed_per_second: u32,
     pub freeze_default_timeout_ms: u64,
     pub freeze_max_timeout_ms: u64,
 }
@@ -53,6 +59,7 @@ impl Limits {
         max_string: MAX_STRING,
         max_clipboard_bytes: MAX_CLIPBOARD_BYTES,
         max_clipboard_changed_per_second: MAX_CLIPBOARD_CHANGED_PER_SECOND,
+        max_windows_changed_per_second: MAX_WINDOWS_CHANGED_PER_SECOND,
         freeze_default_timeout_ms: FREEZE_DEFAULT_TIMEOUT_MS,
         freeze_max_timeout_ms: FREEZE_MAX_TIMEOUT_MS,
     };

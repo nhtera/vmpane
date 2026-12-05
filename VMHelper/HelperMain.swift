@@ -363,7 +363,7 @@ extension HelperDelegate {
                             display: current.display.fields, clipboard: current.clipboard.fields.mode, audio: current.audio.fields)
                     }
                     display.connect(afterStart: state == .running)
-                    if state == .running, !(await controller.startedHeadless), !shown {
+                    if state == .running, !(await controller.startedHeadless), !shown, !display.isSeamless {
                         shown = true
                         display.show()
                     }
@@ -376,7 +376,12 @@ extension HelperDelegate {
             }
         }
         Task { @MainActor in
-            for await _ in controller.displayRequests { display.show() }
+            for await _ in controller.displayRequests where !display.isSeamless { display.show() }
+        }
+        // Seamless mode: a Windows VM set to it (ui.mode), or any QEMU VM under VMPANE_SEAMLESS=1 (development).
+        let development = ProcessInfo.processInfo.environment["VMPANE_SEAMLESS"] == "1"
+        if config.ui.fields.showMode == .seamless && config.os == .windows || development {
+            startSeamless(controller, display: display)
         }
     }
 

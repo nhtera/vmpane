@@ -46,7 +46,7 @@ node-name=disk1,driver=raw,discard=unmap,file.driver=file,file.filename=<bundle>
 -device
 virtio-blk-pci,drive=disk1,serial=vmpane-1,bootindex=1
 -device
-virtio-gpu-pci
+virtio-gpu-pci,xres=1920,yres=1200
 -netdev
 user,id=net0,ipv6=off,hostfwd=tcp:127.0.0.1:13389-:3389,hostfwd=udp:0.0.0.0:5353-:53
 -device

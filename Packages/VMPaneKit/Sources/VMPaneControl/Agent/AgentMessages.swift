@@ -38,9 +38,18 @@ public enum AgentMethod {
     public static let dragProbe = "drag.probe"
     /// Milliseconds since the signed-in session last took input (`AgentCap.inputIdle`, Windows guests).
     public static let inputIdle = "input.idle"
+    /// The guest's app windows, top to bottom (`AgentCap.windows`). The first call on a connection starts
+    /// `windowsChanged` on it.
+    public static let windowsList = "windows.list"
+    /// Guest → host: windows that came, changed or went since the last list or change.
+    public static let windowsChanged = "windows.changed"
+    public static let windowActivate = "window.activate"
+    public static let windowClose = "window.close"
+    /// Readies the guest desktop for seamless mode or puts it back (`AgentCap.windows`).
+    public static let shellSeamless = "shell.seamless"
 
     /// Methods the guest may send. Anything else from the guest is a protocol violation.
-    public static let fromGuest: Set<String> = [hello, agentHeartbeat, execExited, clipboardChanged]
+    public static let fromGuest: Set<String> = [hello, agentHeartbeat, execExited, clipboardChanged, windowsChanged]
 }
 
 public enum AgentCap {
@@ -69,6 +78,8 @@ public enum AgentCap {
     public static let drag = "drag"
     /// `input.idle`: the helper can tell when the guest takes input again (Windows guests).
     public static let inputIdle = "input.idle"
+    /// `windows.list`, `windows.changed`, `window.activate`, `window.close` (Windows guests): seamless mode.
+    public static let windows = "windows"
 }
 
 /// The agent protocol's own error codes (JSON-RPC's standard ones are in `ControlErrorCode`).
@@ -322,18 +333,6 @@ public struct AgentClipboardContents: Codable, Equatable, Sendable {
 public struct AgentClipboardChanged: Codable, Equatable, Sendable {
     public var types: [AgentClipboardType]
     public var seq: UInt64
-}
-
-public struct AgentDisplaySetParams: Codable, Equatable, Sendable {
-    public var widthPx: UInt32
-    public var heightPx: UInt32
-    public var scale: Double
-
-    public init(widthPx: UInt32, heightPx: UInt32, scale: Double = 1) {
-        self.widthPx = widthPx
-        self.heightPx = heightPx
-        self.scale = scale
-    }
 }
 
 public struct AgentTimeSetParams: Codable, Equatable, Sendable {

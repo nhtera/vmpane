@@ -101,3 +101,12 @@ func newConfigRoundTrips(os: GuestOS) throws {
         try ConfigMigrator(currentVersion: 2, steps: [:]).migrate(["schemaVersion": 1])
     }
 }
+
+@Test func uiModeReadsSeamlessAndTreatsAnythingElseAsAWindow() throws {
+    #expect(UIConfig(closeAction: .keepRunning).showMode == .window)
+    #expect(UIConfig(closeAction: .keepRunning, mode: "seamless").showMode == .seamless)
+    // A mode a later VMPane writes is the default here, and the config still loads.
+    let json = Data(#"{"closeAction":"stop","mode":"floating"}"#.utf8)
+    let ui = try JSONDecoder().decode(UIConfig.self, from: json)
+    #expect(ui.showMode == .window && ui.mode == "floating")
+}

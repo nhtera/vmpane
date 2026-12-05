@@ -84,7 +84,11 @@ pub fn protocol_document() -> Value {
         request::<ClipboardGetParams, ClipboardContents>(&mut g, method::CLIPBOARD_GET, None),
         request::<ClipboardContents, Empty>(&mut g, method::CLIPBOARD_SET, None),
         notification::<ClipboardChanged>(&mut g, method::CLIPBOARD_CHANGED),
-        request::<DisplaySetParams, Empty>(&mut g, method::DISPLAY_SET, Some(cap::DISPLAY)),
+        request::<DisplaySetParams, DisplaySetResult>(
+            &mut g,
+            method::DISPLAY_SET,
+            Some(cap::DISPLAY),
+        ),
         request::<TimeSetParams, Empty>(&mut g, method::TIME_SET, Some(cap::TIME)),
         request::<PowerShutdownParams, Empty>(&mut g, method::POWER_SHUTDOWN, Some(cap::POWER)),
         request::<Empty, NetAddrs>(&mut g, method::NET_ADDRS, Some(cap::NET)),
@@ -103,6 +107,11 @@ pub fn protocol_document() -> Value {
         ),
         request::<Empty, DragProbeResult>(&mut g, method::DRAG_PROBE, Some(cap::DRAG)),
         request::<Empty, InputIdleResult>(&mut g, method::INPUT_IDLE, Some(cap::INPUT_IDLE)),
+        request::<Empty, WindowsList>(&mut g, method::WINDOWS_LIST, Some(cap::WINDOWS)),
+        notification::<WindowsChanged>(&mut g, method::WINDOWS_CHANGED),
+        request::<WindowIdParams, Empty>(&mut g, method::WINDOW_ACTIVATE, Some(cap::WINDOWS)),
+        request::<WindowIdParams, Empty>(&mut g, method::WINDOW_CLOSE, Some(cap::WINDOWS)),
+        request::<ShellSeamlessParams, Empty>(&mut g, method::SHELL_SEAMLESS, Some(cap::WINDOWS)),
     ];
     let mut methods = Map::new();
     for e in entries {

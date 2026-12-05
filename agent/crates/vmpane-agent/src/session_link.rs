@@ -435,7 +435,10 @@ async fn read_loop<R: AsyncRead + Unpin>(
                         link.note_exit(exited);
                     }
                 }
-                Message::Notification(n) if n.method == method::CLIPBOARD_CHANGED => {
+                Message::Notification(n)
+                    if n.method == method::CLIPBOARD_CHANGED
+                        || n.method == method::WINDOWS_CHANGED =>
+                {
                     if let Some(host) = hub.host() {
                         let _ = host.message(n).await;
                     }

@@ -1,0 +1,231 @@
+import AppKit
+@preconcurrency import CocoaSpice
+@preconcurrency import CocoaSpiceRenderer
+import MetalKit
+import VMPaneQEMU
+
+/// A guest window as seamless mode shows it.
+public struct SeamlessWindow: Equatable, Sendable {
+    public enum Kind: Sendable { case normal, dialog, popup }
+
+    public var id: UInt64
+    /// In guest pixels, origin top left.
+    public var rect: CGRect
+    public var title: String
+    public var kind: Kind
+
+    public init(id: UInt64, rect: CGRect, title: String, kind: Kind) {
+        self.id = id
+        self.rect = rect
+        self.title = title
+        self.kind = kind
+    }
+}
+
+/// A window showing one guest window: no frame of its own (the guest draws its title bar), but key and main like any
+/// app window. Pop-ups (menus, drop-downs, tooltips) never take the keyboard: the guest would close them.
+final class SeamlessCropWindow: NSWindow {
+    var takesKeyboard = true
+    override var canBecomeKey: Bool { takesKeyboard }
+    override var canBecomeMain: Bool { takesKeyboard }
+
+    /// Where the guest has the window, even under the menu bar: AppKit would push it down, off its picture.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+/// Seamless mode's Mac windows (spike S15): each guest app window in a borderless window of its own, drawn by a
+/// CocoaSpice renderer of its own that shows only that window's part of the one guest display texture, its pointer
+/// mapped back into guest pixels. Every renderer shares the VM window's command queue, so each draws after the texture
+/// copy before it (patch 0006). The guest's windows lie where the Mac shows them (`SeamlessGeometry`): what covers a
+/// window in the guest covers it on the Mac too, as long as the stacking order is the same.
+@MainActor
+public final class SeamlessCrops {
+    private struct Crop {
+        let window: SeamlessCropWindow
+        let view: SpiceView
+        let renderer: CSMetalRenderer
+        var shown: SeamlessWindow
+    }
+
+    private unowned let owner: SpiceDisplay
+    private var crops: [UInt64: Crop] = [:]
+    /// Top to bottom, as last shown.
+    private var order: [UInt64] = []
+    private var foreground: UInt64?
+    private var geometry: SeamlessGeometry?
+    private var display: CSDisplay?
+    private var observers: [NSObjectProtocol] = []
+    var input: CSInput? {
+        didSet { for crop in crops.values { crop.view.input = input } }
+    }
+    /// A Mac window of a guest window became key (a click, ⌘-`): the guest should give that window the keyboard.
+    public var onActivate: ((UInt64) -> Void)?
+
+    init(owner: SpiceDisplay) {
+        self.owner = owner
+    }
+
+    /// The SPICE display (re)appeared: every window draws from it.
+    func attach(_ display: CSDisplay) {
+        self.display = display
+        for crop in crops.values { display.addRenderer(crop.renderer) }
+    }
+
+    func detach() {
+        for crop in crops.values { display?.removeRenderer(crop.renderer) }
+        display = nil
+    }
+
+    /// Shows `windows` (top to bottom) and nothing else, `foreground` with the keyboard when VMPane is the active app.
+    public func show(_ windows: [SeamlessWindow], foreground: UInt64?, geometry: SeamlessGeometry) {
+        self.geometry = geometry
+        let ids = Set(windows.map(\.id))
+        for (id, crop) in crops where !ids.contains(id) { remove(crop, id: id) }
+        var added: Set<UInt64> = []
+        for window in windows {
+            if var crop = crops[window.id] {
+                if crop.shown != window {
+                    crop.shown = window
+                    crops[window.id] = crop
+                    place(crop)
+                }
+            } else {
+                crops[window.id] = make(window)
+                added.insert(window.id)
+            }
+        }
+        let newOrder = windows.map(\.id)
+        let raised = foreground != self.foreground ? foreground : nil
+        self.foreground = foreground
+        stack(newOrder, added: added, raised: raised)
+        order = newOrder
+    }
+
+    /// Closes every window.
+    public func stop() {
+        for (id, crop) in crops { remove(crop, id: id) }
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers.removeAll()
+        order = []
+    }
+
+    private func make(_ shown: SeamlessWindow) -> Crop {
+        // A Metal view (or its window) that starts at zero size never shows a frame, even once it is resized: both
+        // start at the window's size.
+        let frame = geometry?.windowFrame(for: shown.rect) ?? NSRect(x: 0, y: 0, width: 100, height: 100)
+        let view = SpiceView(frame: NSRect(origin: .zero, size: frame.size), device: owner.renderer.device)
+        let renderer = CSMetalRenderer(metalKitView: view, commandQueue: owner.renderer.commandQueue)
+        let id = shown.id
+        view.delegate = renderer
+        // Drawn when the picture changes (patch 0007), not on every display refresh: a crop at rest costs nothing.
+        view.enableSetNeedsDisplay = true
+        view.isPaused = true
+        view.input = input
+        view.guestPointMapper = { [weak self, weak view] point in
+            guard let self, let view, let geometry = self.geometry, let rect = self.crops[id]?.shown.rect else { return nil }
+            let guest = geometry.guestPoint(point, inViewOfHeight: view.bounds.height, showing: rect)
+            // Beyond the window (a drag of its title bar) the pointer goes on, but never off the guest display.
+            return CGPoint(
+                x: min(max(guest.x, 0), geometry.guestSize.width - 1), y: min(max(guest.y, 0), geometry.guestSize.height - 1))
+        }
+        let window = SeamlessCropWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.takesKeyboard = shown.kind != .popup
+        window.level = shown.kind == .popup ? .popUpMenu : .normal
+        window.hasShadow = true
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.initialFirstResponder = view
+        window.collectionBehavior = shown.kind == .popup ? [.transient, .ignoresCycle] : [.managed, .participatesInCycle]
+        window.title = shown.title
+        let crop = Crop(window: window, view: view, renderer: renderer, shown: shown)
+        place(crop)
+        display?.addRenderer(renderer)
+        let center = NotificationCenter.default
+        observers.append(
+            center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.foreground != id else { return }
+                    self.foreground = id
+                    self.onActivate?(id)
+                }
+            })
+        return crop
+    }
+
+    /// Puts the window where the guest has it, its renderer on its part of the display.
+    private func place(_ crop: Crop) {
+        guard let geometry else { return }
+        let rect = crop.shown.rect
+        crop.window.title = crop.shown.title
+        crop.window.setFrame(geometry.windowFrame(for: rect), display: false)
+        // The renderer learns the drawable's size from this callback only; it read the size before the view was in a
+        // window (no backing scale yet).
+        crop.renderer.mtkView(crop.view, drawableSizeWillChange: crop.view.drawableSize)
+        crop.renderer.viewportScale = geometry.viewportScale
+        crop.renderer.viewportOrigin = geometry.viewportOrigin(for: rect)
+    }
+
+    /// Stacks the windows as the guest does: each below the one above it in the guest; new and raised ones come to the
+    /// front (above other apps too: the guest opened or raised them).
+    private func stack(_ ids: [UInt64], added: Set<UInt64>, raised: UInt64?) {
+        let fronted = ids.filter { added.contains($0) || $0 == raised }
+        for id in fronted.reversed() { crops[id]?.window.orderFrontRegardless() }
+        var above: SeamlessCropWindow?
+        for id in ids {
+            guard let crop = crops[id], crop.window.level == .normal else { continue }
+            if let above, !fronted.contains(id) {
+                crop.window.order(.below, relativeTo: above.windowNumber)
+            } else if !crop.window.isVisible {
+                crop.window.orderFrontRegardless()
+            }
+            above = crop.window
+        }
+        if let raised, let crop = crops[raised], crop.window.takesKeyboard, NSApp.isActive, !crop.window.isKeyWindow {
+            crop.window.makeKeyAndOrderFront(nil)
+            crop.window.makeFirstResponder(crop.view)
+        }
+    }
+
+    private func remove(_ crop: Crop, id: UInt64) {
+        display?.removeRenderer(crop.renderer)
+        crop.view.input = nil
+        crop.window.orderOut(nil)
+        crop.window.contentView = nil
+        crops[id] = nil
+    }
+}
+
+extension SpiceDisplay {
+    /// Whether seamless mode shows the guest's windows instead of the VM window.
+    public var isSeamless: Bool { seamless != nil }
+
+    /// The guest display's size in pixels, once the SPICE session has it.
+    public var guestDisplaySize: CGSize? {
+        guard let size = display?.displaySize, size.width > 0, size.height > 0 else { return nil }
+        return size
+    }
+
+    /// Starts seamless mode: the VM window goes away (its renderer leaves the display, so a hidden window holds up no
+    /// frame) and guest windows show through the crops returned.
+    public func beginSeamless() -> SeamlessCrops {
+        if let seamless { return seamless }
+        let crops = SeamlessCrops(owner: self)
+        seamless = crops
+        crops.input = view.input
+        if let display {
+            display.removeRenderer(renderer)
+            crops.attach(display)
+        }
+        window.orderOut(nil)
+        return crops
+    }
+
+    /// Ends seamless mode: the crops close and the VM window draws again (shown by the caller).
+    public func endSeamless() {
+        guard let crops = seamless else { return }
+        crops.stop()
+        crops.detach()
+        seamless = nil
+        if let display { display.addRenderer(renderer) }
+    }
+}

@@ -1,0 +1,55 @@
+diff --git a/CocoaSpiceRenderer/CSMetalRenderer.m b/CocoaSpiceRenderer/CSMetalRenderer.m
+index 86c36a4..9a31ce4 100644
+--- a/CocoaSpiceRenderer/CSMetalRenderer.m
++++ b/CocoaSpiceRenderer/CSMetalRenderer.m
+@@ -119,6 +119,11 @@ NS_ASSUME_NONNULL_END
+ 
+ /// Initialize with the MetalKit view from which we'll obtain our Metal device
+ - (nonnull instancetype)initWithMetalKitView:(nonnull MTKView *)mtkView
++{
++    return [self initWithMetalKitView:mtkView commandQueue:nil];
++}
++
++- (nonnull instancetype)initWithMetalKitView:(nonnull MTKView *)mtkView commandQueue:(nullable id<MTLCommandQueue>)commandQueue
+ {
+     self = [super init];
+     if(self)
+@@ -164,8 +169,8 @@ NS_ASSUME_NONNULL_END
+                                                                  error:&error];
+         NSAssert(_pipelineState, @"Failed to create pipeline state to render to texture: %@", error);
+ 
+-        // Create the command queue
+-        _commandQueue = [_device newCommandQueue];
++        // Create the command queue (VMPane: or share the one given)
++        _commandQueue = commandQueue ?: [_device newCommandQueue];
+ 
+         // Sampler
+         [self _initializeUpscaler:MTLSamplerMinMagFilterLinear downscaler:MTLSamplerMinMagFilterLinear];
+@@ -384,6 +389,9 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
+     dispatch_async(dispatch_get_main_queue(), ^{
+         self.renderSourceData = nil;
+         self.renderNeedsUpdate = NO;
++        // VMPane: the display waits for every renderer's draws before it copies the next frame; a renderer removed
++        // before its view drew again (its window closed) would hold it forever.
++        [self _completeDraw];
+     });
+ }
+ 
+diff --git a/CocoaSpiceRenderer/include/CSMetalRenderer.h b/CocoaSpiceRenderer/include/CSMetalRenderer.h
+index 3c71dbf..a7bc93a 100644
+--- a/CocoaSpiceRenderer/include/CSMetalRenderer.h
++++ b/CocoaSpiceRenderer/include/CSMetalRenderer.h
+@@ -29,6 +29,13 @@ NS_ASSUME_NONNULL_BEGIN
+ /// @param mtkView The MetalKit View
+ - (nonnull instancetype)initWithMetalKitView:(nonnull MTKView *)mtkView;
+ 
++/// VMPane: create a renderer that submits on `commandQueue` (nil: a queue of its own). Renderers of one display that
++/// share the queue draw only after the texture copy committed before them (Metal runs one queue's buffers in order),
++/// so none draws a frame the copy has not finished.
++/// @param mtkView The MetalKit View
++/// @param commandQueue The queue to share, or nil
++- (nonnull instancetype)initWithMetalKitView:(nonnull MTKView *)mtkView commandQueue:(nullable id<MTLCommandQueue>)commandQueue;
++
+ /// Modify upscaler and downscaler settings
+ /// @param upscaler Upscaler to use
+ /// @param downscaler Downscaler to use
