@@ -38,6 +38,8 @@ public actor HelperController {
     /// Clipboard sharing through the guest agent (`HelperController+Clipboard`), and the Mac's pasteboard the
     /// helper app provides for it.
     var clipboardBridge: ClipboardBridge?
+    /// Seamless mode: agent connections and `windows.changed`, for `runSeamless` (one consumer).
+    let seamlessEvents = AsyncStream.makeStream(of: SeamlessEvent.self, bufferingPolicy: .bufferingNewest(256))
     /// The budget of the drag out of the guest's window under way (`dragOutProbe` starts one).
     var dragOutBudget: HostFileSink.Budget?
     var hostPasteboard: HostPasteboard?
@@ -299,7 +301,21 @@ public actor HelperController {
     }
 
     private struct SubscribeParams: Decodable { var topics: [String] }
+}
 
+/// What tests and the helper app replace.
+extension HelperController {
+    public func setGracefulStopTimeout(_ timeout: Duration) { gracefulStopTimeout = timeout }
+    func setConfirmationTimeout(_ timeout: Duration) { confirmationTimeout = timeout }
+    func setSessionLockCheck(_ check: @escaping @Sendable () -> Bool) { isSessionLocked = check }
+    func setClassifier(_ classifier: PeerClassifier) {
+        self.classifier = classifier
+        identities = [:]  // decided again with it
+    }
+    func setSpaceCheck(_ check: @escaping @Sendable (UInt64, URL) throws -> Void) { checkSpace = check }
+}
+
+extension HelperController {
     /// `events.subscribe` is observe; the serial console's output (whatever the guest prints there, which can be
     /// what is typed at it) needs control for an agent.
     private func subscribe(_ params: JSONValue?, _ connection: ControlConnection) -> Result<JSONValue, RPCError> {
@@ -325,16 +341,4 @@ public actor HelperController {
         sysctlbyname("kern.osversion", &buffer, &size, nil, 0)
         return String(bytes: buffer.prefix { $0 != 0 }, encoding: .utf8) ?? ""
     }()
-}
-
-/// What tests and the helper app replace.
-extension HelperController {
-    public func setGracefulStopTimeout(_ timeout: Duration) { gracefulStopTimeout = timeout }
-    func setConfirmationTimeout(_ timeout: Duration) { confirmationTimeout = timeout }
-    func setSessionLockCheck(_ check: @escaping @Sendable () -> Bool) { isSessionLocked = check }
-    func setClassifier(_ classifier: PeerClassifier) {
-        self.classifier = classifier
-        identities = [:]  // decided again with it
-    }
-    func setSpaceCheck(_ check: @escaping @Sendable (UInt64, URL) throws -> Void) { checkSpace = check }
 }

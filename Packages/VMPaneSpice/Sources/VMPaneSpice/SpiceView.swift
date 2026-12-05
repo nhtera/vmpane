@@ -21,10 +21,16 @@ final class SpiceView: MTKView {
     var guestSize: CGSize = .zero
     var guestScale: CGFloat = 1
     var onResize: (() -> Void)?
+    /// Seamless mode: where a point of this view is in the guest, in guest pixels (the view shows one guest window, not
+    /// the whole display centred). Set, pointer events also come while the view's window is not key.
+    var guestPointMapper: ((CGPoint) -> CGPoint?)?
     private var buttons: CSInputButton = []
     private var tracking: NSTrackingArea?
 
     override var acceptsFirstResponder: Bool { true }
+
+    /// Seamless mode: a click on a guest window that is not in front goes to the guest at once, as on Windows.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { guestPointMapper != nil }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
@@ -39,7 +45,8 @@ final class SpiceView: MTKView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let active: NSTrackingArea.Options = guestPointMapper == nil ? .activeInKeyWindow : .activeInActiveApp
+        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, active, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
     }
@@ -129,6 +136,7 @@ final class SpiceView: MTKView {
 
     /// Where `event` is in the guest's picture, in guest pixels; nil outside it.
     private func guestPoint(_ event: NSEvent) -> CGPoint? {
+        if let guestPointMapper { return guestPointMapper(convert(event.locationInWindow, from: nil)) }
         guard guestSize.width > 0, guestScale > 0 else { return nil }
         let local = convert(event.locationInWindow, from: nil)
         let drawn = CGSize(width: guestSize.width * guestScale, height: guestSize.height * guestScale)

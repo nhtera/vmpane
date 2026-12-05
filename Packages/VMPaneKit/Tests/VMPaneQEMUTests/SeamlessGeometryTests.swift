@@ -1,0 +1,41 @@
+import CoreGraphics
+import Testing
+
+@testable import VMPaneQEMU
+
+@Test func onRetinaOneGuestPixelIsOneBackingPixel() {
+    // A 3024×1964 guest on a 1512×982-point Retina screen.
+    let geometry = SeamlessGeometry(
+        guestSize: CGSize(width: 3024, height: 1964), screen: CGRect(x: 0, y: 0, width: 1512, height: 982), backingScale: 2)
+    let rect = CGRect(x: 100, y: 200, width: 800, height: 600)
+    #expect(geometry.viewportScale == 1)
+    let frame = geometry.windowFrame(for: rect)
+    #expect(frame == CGRect(x: 50, y: 982 - 400, width: 400, height: 300))
+    #expect(geometry.guestRect(for: frame) == rect)
+    // The window's top-left point is the guest rectangle's top-left pixel, its bottom-right the last one.
+    #expect(geometry.guestPoint(CGPoint(x: 0, y: 300), inViewOfHeight: 300, showing: rect) == CGPoint(x: 100, y: 200))
+    #expect(geometry.guestPoint(CGPoint(x: 400, y: 0), inViewOfHeight: 300, showing: rect) == CGPoint(x: 900, y: 800))
+}
+
+@Test func theViewportOriginPutsTheRectanglesCornerAtTheViewsCorner() {
+    let geometry = SeamlessGeometry(
+        guestSize: CGSize(width: 2000, height: 1000), screen: CGRect(x: 0, y: 0, width: 1000, height: 500), backingScale: 2)
+    let rect = CGRect(x: 300, y: 100, width: 400, height: 200)
+    let origin = geometry.viewportOrigin(for: rect)
+    // CocoaSpice: guest pixel (gx, gy) lands at drawable position ((gx - W/2)·k + ox, (H/2 - gy)·k - oy) around the
+    // view's centre (y up); the view is the rectangle's size in drawable pixels.
+    let drawn = geometry.viewportScale
+    let drawable = CGSize(width: rect.width * drawn, height: rect.height * drawn)
+    let topLeftX = (rect.minX - geometry.guestSize.width / 2) * drawn + origin.x
+    let topLeftY = (geometry.guestSize.height / 2 - rect.minY) * drawn - origin.y
+    #expect(topLeftX == -drawable.width / 2)
+    #expect(topLeftY == drawable.height / 2)
+    // The whole display shown in a view of its size needs no offset (what the VM window does).
+    #expect(geometry.viewportOrigin(for: CGRect(origin: .zero, size: geometry.guestSize)) == .zero)
+}
+
+@Test func aScreenThatIsNotTheFirstOffsetsTheWindows() {
+    let geometry = SeamlessGeometry(
+        guestSize: CGSize(width: 1920, height: 1080), screen: CGRect(x: -1920, y: 200, width: 1920, height: 1080), backingScale: 1)
+    #expect(geometry.windowFrame(for: CGRect(x: 0, y: 0, width: 100, height: 100)) == CGRect(x: -1920, y: 1180, width: 100, height: 100))
+}

@@ -120,6 +120,11 @@ NS_ASSUME_NONNULL_END
 /// Initialize with the MetalKit view from which we'll obtain our Metal device
 - (nonnull instancetype)initWithMetalKitView:(nonnull MTKView *)mtkView
 {
+    return [self initWithMetalKitView:mtkView commandQueue:nil];
+}
+
+- (nonnull instancetype)initWithMetalKitView:(nonnull MTKView *)mtkView commandQueue:(nullable id<MTLCommandQueue>)commandQueue
+{
     self = [super init];
     if(self)
     {
@@ -164,8 +169,8 @@ NS_ASSUME_NONNULL_END
                                                                  error:&error];
         NSAssert(_pipelineState, @"Failed to create pipeline state to render to texture: %@", error);
 
-        // Create the command queue
-        _commandQueue = [_device newCommandQueue];
+        // Create the command queue (VMPane: or share the one given)
+        _commandQueue = commandQueue ?: [_device newCommandQueue];
 
         // Sampler
         [self _initializeUpscaler:MTLSamplerMinMagFilterLinear downscaler:MTLSamplerMinMagFilterLinear];
@@ -384,6 +389,9 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
     dispatch_async(dispatch_get_main_queue(), ^{
         self.renderSourceData = nil;
         self.renderNeedsUpdate = NO;
+        // VMPane: the display waits for every renderer's draws before it copies the next frame; a renderer removed
+        // before its view drew again (its window closed) would hold it forever.
+        [self _completeDraw];
     });
 }
 

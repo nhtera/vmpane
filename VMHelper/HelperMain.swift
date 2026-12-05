@@ -363,7 +363,7 @@ extension HelperDelegate {
                             display: current.display.fields, clipboard: current.clipboard.fields.mode, audio: current.audio.fields)
                     }
                     display.connect(afterStart: state == .running)
-                    if state == .running, !(await controller.startedHeadless), !shown {
+                    if state == .running, !(await controller.startedHeadless), !shown, !display.isSeamless {
                         shown = true
                         display.show()
                     }
@@ -376,8 +376,9 @@ extension HelperDelegate {
             }
         }
         Task { @MainActor in
-            for await _ in controller.displayRequests { display.show() }
+            for await _ in controller.displayRequests where !display.isSeamless { display.show() }
         }
+        if ProcessInfo.processInfo.environment["VMPANE_SEAMLESS"] == "1" { startSeamless(controller, display: display) }
     }
 
     /// Integration-test hook: rewrites what the SPICE client has, as PNG, every 2 s for 2 minutes after a start.
