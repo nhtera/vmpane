@@ -347,7 +347,9 @@ extension HelperDelegate {
         Task { @MainActor in
             // The model connects right after the control socket is up; the SPICE window exists from launch.
             for _ in 0..<50 where windowModel == nil { try? await Task.sleep(for: .milliseconds(100)) }
-            dress(display.window, display: display.displayView) { display.window.orderOut(nil) }
+            dress(
+                display.window, display: display.displayView, captureKeys: { display.captureWindowsKey($0) },
+                captureStyle: .windowsKey, hide: { display.window.orderOut(nil) })
         }
         let headless = arguments.headless
         let capture = ProcessInfo.processInfo.environment["VMPANE_TEST_SPICE_CAPTURE"].map { URL(fileURLWithPath: $0) }

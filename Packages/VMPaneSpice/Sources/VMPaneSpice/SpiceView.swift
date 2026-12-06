@@ -53,10 +53,42 @@ final class SpiceView: MTKView {
 
     // MARK: Keyboard
 
+    /// Mac shortcuts (⌘C is Control-C, ⌘ alone is Start) or PC keys (⌘ is the Windows key): `SpiceKeyTranslator`.
+    private var keys = SpiceKeyTranslator()
+    private var keyUpMonitor: Any?
+
+    /// Whether ⌘ works as on the Mac (true, the default) or is the Windows key and every ⌘-shortcut goes to the guest.
+    var macShortcuts: Bool {
+        get { keys.macShortcuts }
+        set {
+            keys.macShortcuts = newValue
+            input?.releaseKeys()
+        }
+    }
+
+    /// Shortcuts that stay with the Mac in Mac-shortcut mode: Quit, Hide, Hide Others, Minimize, Settings.
+    private static let macOnly: Set<String> = ["q", "h", "m", ","]
+
     /// Auto-repeat arrives as more presses, which is what a PC keyboard sends too.
     override func keyDown(with event: NSEvent) { key(event, pressed: true) }
 
     override func keyUp(with event: NSEvent) { key(event, pressed: false) }
+
+    /// ⌘- and Control-keys come here before the menus and the window's own handling (⌃Tab moves the key view,
+    /// the Edit menu's ⌘C would copy nothing): the guest takes them, but for the Mac's own few.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, window?.firstResponder === self, input != nil else {
+            return super.performKeyEquivalent(with: event)
+        }
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if macShortcuts, mods.contains(.command), !mods.contains(.control),
+            let chars = event.charactersIgnoringModifiers?.lowercased(), Self.macOnly.contains(chars)
+        {
+            return super.performKeyEquivalent(with: event)
+        }
+        key(event, pressed: true)
+        return true
+    }
 
     /// Modifier keys only report a flags change: pressed if their flag is now set.
     override func flagsChanged(with event: NSEvent) {
@@ -84,12 +116,55 @@ final class SpiceView: MTKView {
             input.sendPause(pressed ? .press : .release)
             return
         }
-        guard let scancode = SpiceKeyMap.scancode(forMacKeyCode: event.keyCode) else { return }
-        input.send(pressed ? .press : .release, code: Int32(scancode))
+        send(keys.key(macKeyCode: event.keyCode, pressed: pressed))
+    }
+
+    private func send(_ events: [SpiceKeyTranslator.Event]) {
+        guard let input else { return }
+        for event in events {
+            switch event {
+            case .press(let code): input.send(.press, code: Int32(code))
+            case .release(let code): input.send(.release, code: Int32(code))
+            }
+        }
+    }
+
+    /// AppKit sends no key-up for a key released while ⌘ is down (⌘C's C would stay down in the guest): a monitor
+    /// sees it before AppKit drops it. A second release of a key already up is nothing to `CSInput`.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let keyUpMonitor { NSEvent.removeMonitor(keyUpMonitor) }
+        keyUpMonitor = nil
+        guard window != nil else { return }
+        keyUpMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
+            if let self, event.modifierFlags.contains(.command), event.window === self.window,
+                self.window?.firstResponder === self
+            {
+                self.key(event, pressed: false)
+            }
+            return event
+        }
+    }
+
+    /// The window became key: the guest's Caps Lock follows the Mac's (it may have changed in another app).
+    func focusGained() {
+        guard let input else { return }
+        let caps = NSEvent.modifierFlags.contains(.capsLock)
+        var locks = input.keyLock
+        guard locks.contains(.caps) != caps else { return }
+        if caps { locks.insert(.caps) } else { locks.remove(.caps) }
+        input.keyLock = locks
+    }
+
+    /// The window is no longer key (⌘-Tab, a click in another app): the keys held now are released in other apps,
+    /// so nothing stays down in the guest, and a ⌘ that went down here is no Start press.
+    func focusLost() {
+        keys.reset()
+        input?.releaseKeys()
     }
 
     override func resignFirstResponder() -> Bool {
-        input?.releaseKeys()  // no key stays down in the guest when focus leaves
+        focusLost()
         return super.resignFirstResponder()
     }
 
@@ -124,6 +199,7 @@ final class SpiceView: MTKView {
 
     private func button(_ button: CSInputButton, _ event: NSEvent, pressed: Bool) {
         pointer(event)
+        if pressed { send(keys.click()) }  // ⌘-click is Control-click
         if pressed { buttons.insert(button) } else { buttons.remove(button) }
         input?.sendMouseButton(button, mask: buttons, pressed: pressed)
     }
