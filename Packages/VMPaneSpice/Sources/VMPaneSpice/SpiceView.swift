@@ -118,6 +118,7 @@ final class SpiceView: MTKView {
         if macShortcuts, mods == [.command], let chars = event.charactersIgnoringModifiers?.lowercased(),
             ["w", "q"].contains(chars), windowShortcut?(chars) == true
         {
+            keys.commandTaken()  // ⌘'s release then opens no Start menu
             return true
         }
         if macShortcuts, mods.contains(.command), !mods.contains(.control),

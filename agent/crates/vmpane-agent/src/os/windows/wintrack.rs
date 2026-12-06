@@ -659,8 +659,9 @@ fn write_dword(key: &str, name: &str, value: u32) -> std::io::Result<()> {
 /// release each, surrogate pairs as two), whatever the guest's keyboard layout, after `erase` backspaces.
 pub fn type_text(erase: u32, units: &[u16]) -> std::io::Result<()> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
-        KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK,
+        GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+        KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK, VK_LCONTROL, VK_LMENU,
+        VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RWIN,
     };
     let back = |flags: KEYBD_EVENT_FLAGS| INPUT {
         r#type: INPUT_KEYBOARD,
@@ -683,13 +684,39 @@ pub fn type_text(erase: u32, units: &[u16]) -> std::io::Result<()> {
             },
         },
     };
+    // Control, Alt or Windows held in the guest would turn the text into shortcuts (Control-Backspace erases whole
+    // words): they are let go first.
+    let held: Vec<INPUT> = [
+        VK_LCONTROL,
+        VK_RCONTROL,
+        VK_LMENU,
+        VK_RMENU,
+        VK_LWIN,
+        VK_RWIN,
+    ]
+    .into_iter()
+    // SAFETY: no pointers.
+    .filter(|vk| unsafe { GetAsyncKeyState(i32::from(vk.0)) } < 0)
+    .map(|vk| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                dwFlags: KEYEVENTF_KEYUP,
+                ..Default::default()
+            },
+        },
+    })
+    .collect();
     // One batch, erasing first: nothing the person types can land in between.
-    let inputs: Vec<INPUT> = (0..erase)
-        .flat_map(|_| [back(KEYBD_EVENT_FLAGS(0)), back(KEYEVENTF_KEYUP)])
+    let inputs: Vec<INPUT> = held
+        .into_iter()
         .chain(
-            units
-                .iter()
-                .flat_map(|&unit| [key(unit, KEYBD_EVENT_FLAGS(0)), key(unit, KEYEVENTF_KEYUP)]),
+            (0..erase)
+                .flat_map(|_| [back(KEYBD_EVENT_FLAGS(0)), back(KEYEVENTF_KEYUP)])
+                .chain(units.iter().flat_map(|&unit| {
+                    [key(unit, KEYBD_EVENT_FLAGS(0)), key(unit, KEYEVENTF_KEYUP)]
+                })),
         )
         .collect();
     // SAFETY: plain keyboard inputs of the size given.

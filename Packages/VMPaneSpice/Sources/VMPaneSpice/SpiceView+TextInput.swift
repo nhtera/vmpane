@@ -1,4 +1,7 @@
 import AppKit
+import os
+
+private let imeLog = Logger(subsystem: "app.vmpane.mac.vm", category: "ime")
 
 /// Mac input methods in seamless mode: with one selected (a layout that is not a plain `com.apple.keylayout.*`), a key
 /// goes to it first. What it commits reaches the guest as characters through the agent (`typeText`, `input.text`),
@@ -23,6 +26,7 @@ extension SpiceView: @preconcurrency NSTextInputClient {
     }
 
     func insertText(_ string: Any, replacementRange: NSRange) {
+        imeLog.debug("insert, \(self.markedText.count) composing")
         replaceComposed(with: (string as? NSAttributedString)?.string ?? (string as? String) ?? "")
         markedText = ""
     }
@@ -42,6 +46,7 @@ extension SpiceView: @preconcurrency NSTextInputClient {
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        imeLog.debug("mark, \(self.markedText.count) composing")
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
         guard text != markedText else { return }
         replaceComposed(with: text)
@@ -50,6 +55,7 @@ extension SpiceView: @preconcurrency NSTextInputClient {
 
     /// The composing text stays as typed: it is the guest's now.
     func unmarkText() {
+        imeLog.debug("unmark")
         markedText = ""
     }
 
