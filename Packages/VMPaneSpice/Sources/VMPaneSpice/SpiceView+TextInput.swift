@@ -25,6 +25,10 @@ extension SpiceView: @preconcurrency NSTextInputClient {
         return !source.hasPrefix("com.apple.keylayout.")
     }
 
+    /// Whether composing text is typed into the guest as it forms (`VMPANE_SEAMLESS_COMPOSE=1`): off until erasing
+    /// and retyping is reliable in every app; the committed text alone is typed.
+    static let showsComposing = ProcessInfo.processInfo.environment["VMPANE_SEAMLESS_COMPOSE"] == "1"
+
     func insertText(_ string: Any, replacementRange: NSRange) {
         imeLog.debug("insert, \(self.markedText.count) composing")
         replaceComposed(with: (string as? NSAttributedString)?.string ?? (string as? String) ?? "")
@@ -33,7 +37,7 @@ extension SpiceView: @preconcurrency NSTextInputClient {
 
     /// Erases what the guest shows of the composing text and types `text` in its place.
     private func replaceComposed(with text: String) {
-        let erase = markedText.count
+        let erase = Self.showsComposing ? markedText.count : 0
         guard erase > 0 || !text.isEmpty else { return }
         typeText?(text, erase)
     }
@@ -49,7 +53,7 @@ extension SpiceView: @preconcurrency NSTextInputClient {
         imeLog.debug("mark, \(self.markedText.count) composing")
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
         guard text != markedText else { return }
-        replaceComposed(with: text)
+        if Self.showsComposing { replaceComposed(with: text) }
         markedText = text
     }
 

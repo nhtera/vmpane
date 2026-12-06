@@ -161,7 +161,9 @@ extension HelperController {
             let params = try RPCParams.encode(
                 AgentInputTextParams(text: String(text.prefix(4096)), erase: UInt32(min(max(erase, 0), 4096)))
             ).get()
+            let started = ContinuousClock.now
             _ = try await connection.call(AgentMethod.inputText, params, timeout: .seconds(5))
+            Self.log.debug("input.text: \(text.count) characters, \(erase) erased, \(ContinuousClock.now - started, privacy: .public)")
         } catch {
             Self.log.notice("input.text failed: \(String(describing: error), privacy: .public)")
         }
