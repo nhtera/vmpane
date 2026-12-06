@@ -58,6 +58,9 @@ public final class SeamlessCrops {
     private var geometry: SeamlessGeometry?
     private var display: CSDisplay?
     private var observers: [NSObjectProtocol] = []
+    /// The guest's pointer shape, shown as the Mac pointer over every crop (the guest's own drawing of it is off).
+    private var cursor: NSCursor?
+    private var cursorShape: NSKeyValueObservation?
     var input: CSInput? {
         didSet { for crop in crops.values { crop.view.input = input } }
     }
@@ -80,11 +83,50 @@ public final class SeamlessCrops {
     func attach(_ display: CSDisplay) {
         self.display = display
         for crop in crops.values { display.addRenderer(crop.renderer) }
+        followCursor(display.cursor)
     }
 
     func detach() {
         for crop in crops.values { display?.removeRenderer(crop.renderer) }
+        display?.cursor?.isInhibited = false
+        cursorShape = nil
         display = nil
+    }
+
+    /// The guest pointer becomes the Mac's: not drawn into the picture (one pointer on screen, not two, and none left
+    /// in a window the pointer left), its shape set as each crop's cursor (patch 0008).
+    private func followCursor(_ guestCursor: CSCursor?) {
+        guard let guestCursor else { return }
+        guestCursor.isInhibited = true
+        cursorShape = guestCursor.observe(\.shapePixels, options: [.initial]) { [weak self] source, _ in
+            nonisolated(unsafe) let source = source
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.setCursor(SeamlessCrops.cursor(source)) }
+            }
+        }
+    }
+
+    private func setCursor(_ cursor: NSCursor?) {
+        self.cursor = cursor
+        for crop in crops.values { crop.view.hostCursor = cursor }
+    }
+
+    /// An NSCursor of the guest's shape, one guest pixel to one Mac pixel.
+    nonisolated static func cursor(_ source: CSCursor) -> NSCursor? {
+        let size = source.cursorSize
+        let width = Int(size.width), height = Int(size.height)
+        guard let pixels = source.shapePixels, width > 0, height > 0, width <= 512, height <= 512,
+            pixels.count == width * height * 4, let provider = CGDataProvider(data: pixels as CFData),
+            let image = CGImage(
+                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.first.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        else { return nil }
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        let points = NSSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
+        let hotspot = source.shapeHotspot
+        return NSCursor(image: NSImage(cgImage: image, size: points), hotSpot: NSPoint(x: hotspot.x / scale, y: hotspot.y / scale))
     }
 
     /// Shows `windows` (top to bottom) and nothing else, `foreground` with the keyboard when VMPane is the active app.
@@ -132,6 +174,7 @@ public final class SeamlessCrops {
         view.enableSetNeedsDisplay = true
         view.isPaused = true
         view.input = input
+        view.hostCursor = cursor
         view.guestPointMapper = { [weak self, weak view] point in
             guard let self, let view, let geometry = self.geometry, let rect = self.crops[id]?.shown.rect else { return nil }
             let guest = geometry.guestPoint(point, inViewOfHeight: view.bounds.height, showing: rect)

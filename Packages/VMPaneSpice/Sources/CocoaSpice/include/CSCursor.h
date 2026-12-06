@@ -37,6 +37,14 @@ NS_ASSUME_NONNULL_BEGIN
 /// Cursor is visible if it is not inhibited (by the host) and is not hidden (by the guest) and is drawn (by the guest)
 @property (nonatomic, readonly) BOOL isVisible;
 
+/// VMPane: the guest's current cursor shape, for a host that shows it as its own pointer: 32-bit pixels (B, G, R, A
+/// bytes, alpha not premultiplied) of `cursorSize`, row after row. Set on the SPICE thread at each new shape
+/// (observable).
+@property (nonatomic, nullable, readonly) NSData *shapePixels;
+
+/// VMPaneSpice: the point of the shape that is the pointer's position, in its pixels from the top left.
+@property (nonatomic, readonly) CGPoint shapeHotspot;
+
 - (instancetype)init NS_UNAVAILABLE;
 
 /// Set the cursor to a new location (only appliable if client side cursor rendering is in use)

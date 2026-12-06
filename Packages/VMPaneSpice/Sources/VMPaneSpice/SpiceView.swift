@@ -33,6 +33,14 @@ final class SpiceView: MTKView {
     var windowMoved: (() -> Void)?
     /// A left press while the title-bar question is out (its events kept), or the window being moved.
     var titleBarPress = TitleBarPress.none
+    /// Seamless mode: the guest's pointer shape as the Mac's, over this view.
+    var hostCursor: NSCursor? {
+        didSet { window?.invalidateCursorRects(for: self) }
+    }
+
+    override func resetCursorRects() {
+        if let hostCursor { addCursorRect(bounds, cursor: hostCursor) } else { super.resetCursorRects() }
+    }
     /// Keys whose press the input method took: their release is not the guest's either.
     var keysComposed: Set<UInt16> = []
     /// The key the input method is handling now, and what it did with it.
