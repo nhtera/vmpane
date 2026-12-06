@@ -71,6 +71,8 @@ public final class SeamlessCrops {
     /// The guest's pointer shape, shown as the Mac pointer over every crop (the guest's own drawing of it is off).
     private var cursor: NSCursor?
     private var cursorShape: NSKeyValueObservation?
+    /// Whether a guest window was key at the last report.
+    private var focused = false
     var input: CSInput? {
         didSet { for crop in crops.values { crop.view.input = input } }
     }
@@ -84,6 +86,8 @@ public final class SeamlessCrops {
     public var isTitleBar: ((UInt64, CGPoint) async -> Bool)?
     /// A guest window's Mac window was moved by its title bar: the guest should put the window at this rectangle.
     public var onMove: ((UInt64, CGRect) -> Void)?
+    /// Whether one of the guest windows is the key window (clipboard sharing runs only then), on each change.
+    public var onFocus: ((Bool) -> Void)?
 
     init(owner: SpiceDisplay) {
         self.owner = owner
@@ -232,15 +236,33 @@ public final class SeamlessCrops {
                 MainActor.assumeIsolated {
                     // The keyboard follows the key window: Caps Lock in step, nothing held from before.
                     view?.focusGained()
+                    self?.focusMoved()
                     guard let self, self.foreground != id else { return }
                     self.foreground = id
                     self.onActivate?(id)
                 }
             })
         observers.append(
-            center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak view] _ in
-                MainActor.assumeIsolated { view?.focusLost() }
+            center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self, weak view] _ in
+                MainActor.assumeIsolated {
+                    view?.focusLost()
+                    self?.focusMoved()
+                }
             })
+    }
+
+    /// Tells whether a guest window is key, once the key window settled (moving between two guest windows is no
+    /// change).
+    private func focusMoved() {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let focused = self.crops.values.contains { $0.window.isKeyWindow }
+                guard focused != self.focused else { return }
+                self.focused = focused
+                self.onFocus?(focused)
+            }
+        }
     }
 
     /// Puts the window where the guest has it, its renderer on its part of the display.
