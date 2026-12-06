@@ -403,7 +403,9 @@ pub async fn move_window(params: WindowMoveParams) -> Result<Reply, ErrorObject>
 
 /// Session helper: `input.text`.
 pub async fn input_text(params: InputTextParams) -> Result<Reply, ErrorObject> {
-    if params.text.chars().count() > vmpane_agent_proto::limits::INPUT_TEXT_MAX {
+    if params.text.chars().count() > vmpane_agent_proto::limits::INPUT_TEXT_MAX
+        || params.erase as usize > vmpane_agent_proto::limits::INPUT_TEXT_MAX
+    {
         return Err(ErrorObject::new(
             ErrorCode::TooLarge,
             "too much text to type at once",
@@ -412,7 +414,7 @@ pub async fn input_text(params: InputTextParams) -> Result<Reply, ErrorObject> {
     #[cfg(windows)]
     {
         let units: Vec<u16> = params.text.encode_utf16().collect();
-        serve::blocking(move || crate::os::wintrack::type_text(&units)).await
+        serve::blocking(move || crate::os::wintrack::type_text(params.erase, &units)).await
     }
     #[cfg(not(windows))]
     {

@@ -3,7 +3,8 @@ import AppKit
 /// Mac input methods in seamless mode: with one selected (a layout that is not a plain `com.apple.keylayout.*`), a key
 /// goes to it first. What it commits reaches the guest as characters through the agent (`typeText`, `input.text`),
 /// whatever the guest's own keyboard layout; keys it hands back (arrows, Return, Delete, shortcuts) go to the guest as
-/// scancodes, as without it. Composing text is not shown in the guest: it arrives when committed.
+/// scancodes, as without it. What it is still composing is typed too, and erased and typed again as it changes (as
+/// Windows' own input methods show it), so the guest shows the word as it forms.
 extension SpiceView: @preconcurrency NSTextInputClient {
     /// Whether the key went to the input method (true: nothing more to do with its press).
     func composeKey(_ event: NSEvent) -> Bool {
@@ -22,10 +23,15 @@ extension SpiceView: @preconcurrency NSTextInputClient {
     }
 
     func insertText(_ string: Any, replacementRange: NSRange) {
-        let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        replaceComposed(with: (string as? NSAttributedString)?.string ?? (string as? String) ?? "")
         markedText = ""
-        guard !text.isEmpty else { return }
-        typeText?(text)
+    }
+
+    /// Erases what the guest shows of the composing text and types `text` in its place.
+    private func replaceComposed(with text: String) {
+        let erase = markedText.count
+        guard erase > 0 || !text.isEmpty else { return }
+        typeText?(text, erase)
     }
 
     /// A key the input method does not turn into text (arrows, Return, Delete): the guest gets the key itself.
@@ -36,9 +42,13 @@ extension SpiceView: @preconcurrency NSTextInputClient {
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-        markedText = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        guard text != markedText else { return }
+        replaceComposed(with: text)
+        markedText = text
     }
 
+    /// The composing text stays as typed: it is the guest's now.
     func unmarkText() {
         markedText = ""
     }

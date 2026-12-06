@@ -26,7 +26,7 @@ final class SpiceView: MTKView {
     var guestPointMapper: ((CGPoint) -> CGPoint?)?
     /// Seamless mode: types what a Mac input method composed into the guest as characters (`input.text`). Set, keys
     /// go to the Mac's input method whenever one is selected (Vietnamese Telex, Pinyin), plain layouts stay scancodes.
-    var typeText: ((String) -> Void)?
+    var typeText: ((_ text: String, _ erase: Int) -> Void)?
     /// Seamless mode: whether a guest pixel is its window's title bar (asked at each press). Set, a drag from the title
     /// bar moves the Mac window here, at the Mac's pace, and `windowMoved` tells the guest where once it ends.
     var isTitleBar: ((CGPoint) async -> Bool)?
@@ -45,7 +45,7 @@ final class SpiceView: MTKView {
     var keysComposed: Set<UInt16> = []
     /// The key the input method is handling now, and what it did with it.
     var composing: (event: NSEvent, asKey: Bool)?
-    /// The input method's text not yet committed (shown nowhere: the guest gets the committed text).
+    /// The input method's text not yet committed, as typed into the guest (replaced there as it changes).
     var markedText = ""
     private var buttons: CSInputButton = []
     private var tracking: NSTrackingArea?

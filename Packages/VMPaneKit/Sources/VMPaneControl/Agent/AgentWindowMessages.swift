@@ -189,8 +189,13 @@ public struct AgentShellSeamlessParams: Codable, Equatable, Sendable {
 /// `input.text` params.
 public struct AgentInputTextParams: Codable, Equatable, Sendable {
     public var text: String
+    /// Backspaces pressed first: an input method's composing text is typed, then replaced as it changes.
+    public var erase: UInt32
 
-    public init(text: String) { self.text = text }
+    public init(text: String, erase: UInt32 = 0) {
+        self.text = text
+        self.erase = erase
+    }
 }
 
 /// `window.hitTest` params: a guest display pixel.

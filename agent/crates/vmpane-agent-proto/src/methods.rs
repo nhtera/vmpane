@@ -794,6 +794,14 @@ pub struct ShellSeamlessParams {
 #[serde(rename_all = "camelCase")]
 pub struct InputTextParams {
     pub text: String,
+    /// Backspaces to press first (at most [`crate::limits::INPUT_TEXT_MAX`]): what an input method shows while it
+    /// composes is typed, then erased and typed again as it changes.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub erase: u32,
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 /// `window.hitTest` params: a display pixel.

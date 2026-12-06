@@ -656,11 +656,21 @@ fn write_dword(key: &str, name: &str, value: u32) -> std::io::Result<()> {
 }
 
 /// Types UTF-16 `units` into the window with the keyboard as Unicode characters (`KEYEVENTF_UNICODE`: a press and a
-/// release each, surrogate pairs as two), whatever the guest's keyboard layout.
-pub fn type_text(units: &[u16]) -> std::io::Result<()> {
+/// release each, surrogate pairs as two), whatever the guest's keyboard layout, after `erase` backspaces.
+pub fn type_text(erase: u32, units: &[u16]) -> std::io::Result<()> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
-        KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY,
+        KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK,
+    };
+    let back = |flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_BACK,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
     };
     let key = |unit: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
         r#type: INPUT_KEYBOARD,
@@ -673,9 +683,14 @@ pub fn type_text(units: &[u16]) -> std::io::Result<()> {
             },
         },
     };
-    let inputs: Vec<INPUT> = units
-        .iter()
-        .flat_map(|&unit| [key(unit, KEYBD_EVENT_FLAGS(0)), key(unit, KEYEVENTF_KEYUP)])
+    // One batch, erasing first: nothing the person types can land in between.
+    let inputs: Vec<INPUT> = (0..erase)
+        .flat_map(|_| [back(KEYBD_EVENT_FLAGS(0)), back(KEYEVENTF_KEYUP)])
+        .chain(
+            units
+                .iter()
+                .flat_map(|&unit| [key(unit, KEYBD_EVENT_FLAGS(0)), key(unit, KEYEVENTF_KEYUP)]),
+        )
         .collect();
     // SAFETY: plain keyboard inputs of the size given.
     let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) } as usize;

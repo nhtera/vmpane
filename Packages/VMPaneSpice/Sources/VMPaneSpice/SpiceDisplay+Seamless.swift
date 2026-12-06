@@ -34,6 +34,16 @@ final class SeamlessCropWindow: NSWindow {
 
     /// Where the guest has the window, even under the menu bar: AppKit would push it down, off its picture.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    /// A click on a guest window brings VMPane forward with it, as a click on any app's window does: the keys typed
+    /// next are the guest's.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, takesKeyboard, !NSApp.isActive {
+            NSApp.activate()
+            makeKeyAndOrderFront(nil)
+        }
+        super.sendEvent(event)
+    }
 }
 
 /// Seamless mode's Mac windows (spike S15): each guest app window in a borderless window of its own, drawn by a
@@ -69,7 +79,7 @@ public final class SeamlessCrops {
     /// ⌘W in a guest window's Mac window: the guest should close that window, as its close button does.
     public var onClose: ((UInt64) -> Void)?
     /// Text a Mac input method composed in a guest window's Mac window: the guest should type it there.
-    public var onType: ((String) -> Void)?
+    public var onType: ((_ text: String, _ erase: Int) -> Void)?
     /// Whether a guest pixel is window `id`'s title bar (a press there moves the Mac window).
     public var isTitleBar: ((UInt64, CGPoint) async -> Bool)?
     /// A guest window's Mac window was moved by its title bar: the guest should put the window at this rectangle.
@@ -202,7 +212,7 @@ public final class SeamlessCrops {
     private func wire(_ view: SpiceView, _ window: SeamlessCropWindow, _ shown: SeamlessWindow) {
         let id = shown.id
         let center = NotificationCenter.default
-        view.typeText = { [weak self] text in self?.onType?(text) }
+        view.typeText = { [weak self] text, erase in self?.onType?(text, erase) }
         if shown.kind != .popup {
             view.isTitleBar = { [weak self] point in await self?.isTitleBar?(id, point) ?? false }
             view.windowMoved = { [weak self, weak window] in

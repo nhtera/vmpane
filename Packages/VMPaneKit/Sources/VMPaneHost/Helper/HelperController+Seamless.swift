@@ -153,12 +153,14 @@ extension HelperController {
     }
 
     /// Types what a Mac input method composed into the guest window with the keyboard, as characters.
-    public func seamlessType(_ text: String) async {
+    public func seamlessType(_ text: String, erasing erase: Int = 0) async {
         guard let connection = await agentHub.connection,
             await agentHub.status.peer?.hello.caps?.contains(AgentCap.inputText) == true
         else { return }
         do {
-            let params = try RPCParams.encode(AgentInputTextParams(text: String(text.prefix(4096)))).get()
+            let params = try RPCParams.encode(
+                AgentInputTextParams(text: String(text.prefix(4096)), erase: UInt32(min(max(erase, 0), 4096)))
+            ).get()
             _ = try await connection.call(AgentMethod.inputText, params, timeout: .seconds(5))
         } catch {
             Self.log.notice("input.text failed: \(String(describing: error), privacy: .public)")

@@ -763,6 +763,12 @@
     "InputTextParams": {
       "description": "`input.text` params: at most [`crate::limits::INPUT_TEXT_MAX`] characters.",
       "properties": {
+        "erase": {
+          "description": "Backspaces to press first (at most [`crate::limits::INPUT_TEXT_MAX`]): what an input method shows while it\ncomposes is typed, then erased and typed again as it changes.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "text": {
           "type": "string"
         }
