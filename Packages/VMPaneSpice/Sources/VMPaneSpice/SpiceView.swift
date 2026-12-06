@@ -24,6 +24,15 @@ final class SpiceView: MTKView {
     /// Seamless mode: where a point of this view is in the guest, in guest pixels (the view shows one guest window, not
     /// the whole display centred). Set, pointer events also come while the view's window is not key.
     var guestPointMapper: ((CGPoint) -> CGPoint?)?
+    /// Seamless mode: types what a Mac input method composed into the guest as characters (`input.text`). Set, keys
+    /// go to the Mac's input method whenever one is selected (Vietnamese Telex, Pinyin), plain layouts stay scancodes.
+    var typeText: ((String) -> Void)?
+    /// Keys whose press the input method took: their release is not the guest's either.
+    var keysComposed: Set<UInt16> = []
+    /// The key the input method is handling now, and what it did with it.
+    var composing: (event: NSEvent, asKey: Bool)?
+    /// The input method's text not yet committed (shown nowhere: the guest gets the committed text).
+    var markedText = ""
     private var buttons: CSInputButton = []
     private var tracking: NSTrackingArea?
 
@@ -69,10 +78,21 @@ final class SpiceView: MTKView {
     /// Shortcuts that stay with the Mac in Mac-shortcut mode: Quit, Hide, Hide Others, Minimize, Settings.
     private static let macOnly: Set<String> = ["q", "h", "m", ","]
 
-    /// Auto-repeat arrives as more presses, which is what a PC keyboard sends too.
-    override func keyDown(with event: NSEvent) { key(event, pressed: true) }
+    /// Seamless mode: ⌘W and ⌘Q act on the guest window this view shows (its window, its app) instead of the Mac's
+    /// own: called with "w" or "q"; true when it took the shortcut.
+    var windowShortcut: ((String) -> Bool)?
 
-    override func keyUp(with event: NSEvent) { key(event, pressed: false) }
+    /// Auto-repeat arrives as more presses, which is what a PC keyboard sends too. With a Mac input method on
+    /// (seamless mode), the key goes to it first (`SpiceView+TextInput`).
+    override func keyDown(with event: NSEvent) {
+        if composeKey(event) { return }
+        key(event, pressed: true)
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if keysComposed.remove(event.keyCode) != nil { return }  // its press went in as text
+        key(event, pressed: false)
+    }
 
     /// ⌘- and Control-keys come here before the menus and the window's own handling (⌃Tab moves the key view,
     /// the Edit menu's ⌘C would copy nothing): the guest takes them, but for the Mac's own few.
@@ -81,6 +101,11 @@ final class SpiceView: MTKView {
             return super.performKeyEquivalent(with: event)
         }
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if macShortcuts, mods == [.command], let chars = event.charactersIgnoringModifiers?.lowercased(),
+            ["w", "q"].contains(chars), windowShortcut?(chars) == true
+        {
+            return true
+        }
         if macShortcuts, mods.contains(.command), !mods.contains(.control),
             let chars = event.charactersIgnoringModifiers?.lowercased(), Self.macOnly.contains(chars)
         {
@@ -110,7 +135,7 @@ final class SpiceView: MTKView {
         }
     }
 
-    private func key(_ event: NSEvent, pressed: Bool) {
+    func key(_ event: NSEvent, pressed: Bool) {
         guard let input else { return }
         if KeyNames.hidUsage(forMacKeyCode: event.keyCode) == 0x48 {  // Pause has its own sequence
             input.sendPause(pressed ? .press : .release)

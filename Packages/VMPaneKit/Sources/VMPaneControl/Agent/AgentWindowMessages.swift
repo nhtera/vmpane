@@ -185,3 +185,10 @@ public struct AgentShellSeamlessParams: Codable, Equatable, Sendable {
         case workArea
     }
 }
+
+/// `input.text` params.
+public struct AgentInputTextParams: Codable, Equatable, Sendable {
+    public var text: String
+
+    public init(text: String) { self.text = text }
+}

@@ -16,8 +16,8 @@ use vmpane_agent_proto::error::ErrorCode;
 use vmpane_agent_proto::jsonrpc::ErrorObject;
 use vmpane_agent_proto::limits::{MAX_WINDOWS, WINDOW_MAX_TITLE};
 use vmpane_agent_proto::methods::{
-    DisplaySetParams, GuestWindow, ShellSeamlessParams, WindowIdParams, WindowKind, WindowState,
-    WindowsChanged, WindowsList,
+    DisplaySetParams, GuestWindow, InputTextParams, ShellSeamlessParams, WindowIdParams,
+    WindowKind, WindowState, WindowsChanged, WindowsList,
 };
 
 use crate::connection::{Conn, Reply};
@@ -343,6 +343,26 @@ pub async fn close(params: WindowIdParams) -> Result<Reply, ErrorObject> {
     {
         let _ = params;
         Err(unsupported("window.close"))
+    }
+}
+
+/// Session helper: `input.text`.
+pub async fn input_text(params: InputTextParams) -> Result<Reply, ErrorObject> {
+    if params.text.chars().count() > vmpane_agent_proto::limits::INPUT_TEXT_MAX {
+        return Err(ErrorObject::new(
+            ErrorCode::TooLarge,
+            "too much text to type at once",
+        ));
+    }
+    #[cfg(windows)]
+    {
+        let units: Vec<u16> = params.text.encode_utf16().collect();
+        serve::blocking(move || crate::os::wintrack::type_text(&units)).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = params;
+        Err(unsupported("input.text"))
     }
 }
 

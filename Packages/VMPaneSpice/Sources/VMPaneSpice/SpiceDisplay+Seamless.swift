@@ -9,13 +9,16 @@ public struct SeamlessWindow: Equatable, Sendable {
     public enum Kind: Sendable { case normal, dialog, popup }
 
     public var id: UInt64
+    /// The guest process it belongs to (⌘Q closes its windows).
+    public var pid: UInt32
     /// In guest pixels, origin top left.
     public var rect: CGRect
     public var title: String
     public var kind: Kind
 
-    public init(id: UInt64, rect: CGRect, title: String, kind: Kind) {
+    public init(id: UInt64, pid: UInt32 = 0, rect: CGRect, title: String, kind: Kind) {
         self.id = id
+        self.pid = pid
         self.rect = rect
         self.title = title
         self.kind = kind
@@ -60,6 +63,10 @@ public final class SeamlessCrops {
     }
     /// A Mac window of a guest window became key (a click, ⌘-`): the guest should give that window the keyboard.
     public var onActivate: ((UInt64) -> Void)?
+    /// ⌘W in a guest window's Mac window: the guest should close that window, as its close button does.
+    public var onClose: ((UInt64) -> Void)?
+    /// Text a Mac input method composed in a guest window's Mac window: the guest should type it there.
+    public var onType: ((String) -> Void)?
 
     init(owner: SpiceDisplay) {
         self.owner = owner
@@ -141,13 +148,27 @@ public final class SeamlessCrops {
         place(crop)
         display?.addRenderer(renderer)
         let center = NotificationCenter.default
+        view.typeText = { [weak self] text in self?.onType?(text) }
+        view.windowShortcut = { [weak self] key in
+            guard let self, let shown = self.crops[id]?.shown else { return false }
+            // ⌘W: this window; ⌘Q: every window of its app, as quitting it on the Mac would.
+            let ids = key == "w" ? [id] : self.order.filter { self.crops[$0]?.shown.pid == shown.pid && shown.pid != 0 }
+            for target in ids.isEmpty ? [id] : ids { self.onClose?(target) }
+            return true
+        }
         observers.append(
-            center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+            center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self, weak view] _ in
                 MainActor.assumeIsolated {
+                    // The keyboard follows the key window: Caps Lock in step, nothing held from before.
+                    view?.focusGained()
                     guard let self, self.foreground != id else { return }
                     self.foreground = id
                     self.onActivate?(id)
                 }
+            })
+        observers.append(
+            center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak view] _ in
+                MainActor.assumeIsolated { view?.focusLost() }
             })
         return crop
     }

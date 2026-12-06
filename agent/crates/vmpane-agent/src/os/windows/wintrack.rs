@@ -654,3 +654,37 @@ fn write_dword(key: &str, name: &str, value: u32) -> std::io::Result<()> {
     .ok()
     .map_err(std::io::Error::other)
 }
+
+/// Types UTF-16 `units` into the window with the keyboard as Unicode characters (`KEYEVENTF_UNICODE`: a press and a
+/// release each, surrogate pairs as two), whatever the guest's keyboard layout.
+pub fn type_text(units: &[u16]) -> std::io::Result<()> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
+        KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY,
+    };
+    let key = |unit: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(0),
+                wScan: unit,
+                dwFlags: KEYEVENTF_UNICODE | flags,
+                ..Default::default()
+            },
+        },
+    };
+    let inputs: Vec<INPUT> = units
+        .iter()
+        .flat_map(|&unit| [key(unit, KEYBD_EVENT_FLAGS(0)), key(unit, KEYEVENTF_KEYUP)])
+        .collect();
+    // SAFETY: plain keyboard inputs of the size given.
+    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) } as usize;
+    if sent == inputs.len() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "Windows took {sent} of {} key events",
+            inputs.len()
+        )))
+    }
+}

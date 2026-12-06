@@ -33,6 +33,8 @@ pub const MAX_WINDOWS: usize = 256;
 pub const WINDOW_MAX_TITLE: usize = 256;
 /// `windows.changed` notifications the host accepts per second before it drops the connection.
 pub const MAX_WINDOWS_CHANGED_PER_SECOND: u32 = 30;
+/// `input.text`: at most this many characters in one call.
+pub const INPUT_TEXT_MAX: usize = 4096;
 
 /// The limits as a value, for the generated schema.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]

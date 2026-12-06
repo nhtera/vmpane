@@ -67,6 +67,9 @@ pub mod method {
     /// Readies the desktop for seamless mode, or puts it back ([`cap::WINDOWS`]): the taskbar hidden, the work area
     /// where maximized windows go, transparency effects off (Mica draws the wallpaper into windows).
     pub const SHELL_SEAMLESS: &str = "shell.seamless";
+    /// Types text into the window with the keyboard, as Unicode characters (what a Mac input method composed:
+    /// Vietnamese Telex, Pinyin, the emoji picker), served by the session helper ([`cap::INPUT_TEXT`]).
+    pub const INPUT_TEXT: &str = "input.text";
 }
 
 /// Capabilities an agent advertises in `hello`. A method whose cap is missing answers `capUnsupported`.
@@ -102,6 +105,8 @@ pub mod cap {
     /// `windows.list`, `windows.changed`, `window.activate`, `window.close` (Windows guests): the guest's app
     /// windows, for showing each as a window of its own on the Mac.
     pub const WINDOWS: &str = "windows";
+    /// `input.text` (Windows guests).
+    pub const INPUT_TEXT: &str = "input.text";
 }
 
 /// Who sends a method.
@@ -776,4 +781,11 @@ pub struct ShellSeamlessParams {
     /// whole display when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work_area: Option<[i32; 4]>,
+}
+
+/// `input.text` params: at most [`crate::limits::INPUT_TEXT_MAX`] characters.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InputTextParams {
+    pub text: String,
 }

@@ -47,6 +47,8 @@ public enum AgentMethod {
     public static let windowClose = "window.close"
     /// Readies the guest desktop for seamless mode or puts it back (`AgentCap.windows`).
     public static let shellSeamless = "shell.seamless"
+    /// Types text into the guest as characters (`AgentCap.inputText`): what a Mac input method composed.
+    public static let inputText = "input.text"
 
     /// Methods the guest may send. Anything else from the guest is a protocol violation.
     public static let fromGuest: Set<String> = [hello, agentHeartbeat, execExited, clipboardChanged, windowsChanged]
@@ -80,6 +82,8 @@ public enum AgentCap {
     public static let inputIdle = "input.idle"
     /// `windows.list`, `windows.changed`, `window.activate`, `window.close` (Windows guests): seamless mode.
     public static let windows = "windows"
+    /// `input.text` (Windows guests).
+    public static let inputText = "input.text"
 }
 
 /// The agent protocol's own error codes (JSON-RPC's standard ones are in `ControlErrorCode`).

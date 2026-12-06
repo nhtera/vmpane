@@ -75,7 +75,7 @@ impl Agent {
                     caps.push(cap::INPUT_IDLE);
                 }
                 if crate::wintrack::SUPPORTED {
-                    caps.extend([cap::WINDOWS, cap::DISPLAY]);
+                    caps.extend([cap::WINDOWS, cap::DISPLAY, cap::INPUT_TEXT]);
                 }
                 caps
             }
@@ -101,7 +101,7 @@ impl Agent {
                     caps.push(cap::INPUT_IDLE);
                 }
                 if crate::wintrack::SUPPORTED {
-                    caps.extend([cap::WINDOWS, cap::DISPLAY]);
+                    caps.extend([cap::WINDOWS, cap::DISPLAY, cap::INPUT_TEXT]);
                 }
                 caps
             }

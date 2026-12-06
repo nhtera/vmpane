@@ -760,6 +760,18 @@
       ],
       "type": "object"
     },
+    "InputTextParams": {
+      "description": "`input.text` params: at most [`crate::limits::INPUT_TEXT_MAX`] characters.",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
     "ListeningPort": {
       "properties": {
         "address": {
@@ -1495,6 +1507,17 @@
       },
       "result": {
         "$ref": "#/$defs/InputIdleResult"
+      }
+    },
+    "input.text": {
+      "cap": "input.text",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/InputTextParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
       }
     },
     "net.addrs": {

@@ -112,6 +112,7 @@ pub fn protocol_document() -> Value {
         request::<WindowIdParams, Empty>(&mut g, method::WINDOW_ACTIVATE, Some(cap::WINDOWS)),
         request::<WindowIdParams, Empty>(&mut g, method::WINDOW_CLOSE, Some(cap::WINDOWS)),
         request::<ShellSeamlessParams, Empty>(&mut g, method::SHELL_SEAMLESS, Some(cap::WINDOWS)),
+        request::<InputTextParams, Empty>(&mut g, method::INPUT_TEXT, Some(cap::INPUT_TEXT)),
     ];
     let mut methods = Map::new();
     for e in entries {

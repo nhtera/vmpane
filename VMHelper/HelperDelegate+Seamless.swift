@@ -24,6 +24,11 @@ extension HelperDelegate {
         Task { _ = await controller.seamlessPrepareConfig(widthPx: Int(pixels.width), heightPx: Int(pixels.height)) }
         let crops = display.beginSeamless()
         crops.onActivate = { id in Task { await controller.seamlessActivate(id) } }
+        crops.onClose = { id in Task { await controller.seamlessClose(id) } }
+        // In order: each piece of text after the one before.
+        let typing = AsyncStream.makeStream(of: String.self)
+        crops.onType = { typing.continuation.yield($0) }
+        Task { for await text in typing.stream { await controller.seamlessType(text) } }
         seamlessLog.notice("seamless mode: asking for \(wanted.widthPx)x\(wanted.heightPx) at \(scale)x")
         Task {
             await controller.runSeamless(display: wanted) { model, _ in
@@ -48,6 +53,6 @@ extension HelperDelegate {
             case .dialog: .dialog
             case .popup, .menu, .tooltip: .popup
             }
-        return SeamlessWindow(id: window.id, rect: frame, title: window.title, kind: kind)
+        return SeamlessWindow(id: window.id, pid: window.pid, rect: frame, title: window.title, kind: kind)
     }
 }
