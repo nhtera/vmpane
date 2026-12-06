@@ -49,6 +49,10 @@ public enum AgentMethod {
     public static let shellSeamless = "shell.seamless"
     /// Types text into the guest as characters (`AgentCap.inputText`): what a Mac input method composed.
     public static let inputText = "input.text"
+    /// What part of a window a guest pixel is (`AgentCap.windows`): `client`, `caption`, `border`, `button`, `nowhere`.
+    public static let windowHitTest = "window.hitTest"
+    /// Moves a guest window's drawn frame to a rectangle (`AgentCap.windows`).
+    public static let windowMove = "window.move"
 
     /// Methods the guest may send. Anything else from the guest is a protocol violation.
     public static let fromGuest: Set<String> = [hello, agentHeartbeat, execExited, clipboardChanged, windowsChanged]

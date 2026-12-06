@@ -25,6 +25,8 @@ extension HelperDelegate {
         let crops = display.beginSeamless()
         crops.onActivate = { id in Task { await controller.seamlessActivate(id) } }
         crops.onClose = { id in Task { await controller.seamlessClose(id) } }
+        crops.isTitleBar = { id, point in await controller.seamlessIsTitleBar(id, x: Int(point.x), y: Int(point.y)) }
+        crops.onMove = { id, rect in Task { await controller.seamlessMove(id, to: rect) } }
         // In order: each piece of text after the one before.
         let typing = AsyncStream.makeStream(of: String.self)
         crops.onType = { typing.continuation.yield($0) }

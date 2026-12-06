@@ -16,8 +16,9 @@ use vmpane_agent_proto::error::ErrorCode;
 use vmpane_agent_proto::jsonrpc::ErrorObject;
 use vmpane_agent_proto::limits::{MAX_WINDOWS, WINDOW_MAX_TITLE};
 use vmpane_agent_proto::methods::{
-    DisplaySetParams, GuestWindow, InputTextParams, ShellSeamlessParams, WindowIdParams,
-    WindowKind, WindowState, WindowsChanged, WindowsList,
+    DisplaySetParams, GuestWindow, InputTextParams, ShellSeamlessParams, WindowArea,
+    WindowHitTestParams, WindowIdParams, WindowKind, WindowMoveParams, WindowState, WindowsChanged,
+    WindowsList,
 };
 
 use crate::connection::{Conn, Reply};
@@ -346,6 +347,60 @@ pub async fn close(params: WindowIdParams) -> Result<Reply, ErrorObject> {
     }
 }
 
+/// `WM_NCHITTEST`'s answer as a window part (winuser.h `HT*`).
+pub fn area(hit: isize) -> WindowArea {
+    match hit {
+        1 => WindowArea::Client,                   // HTCLIENT
+        2 => WindowArea::Caption,                  // HTCAPTION
+        3 | 8 | 9 | 20 | 21 => WindowArea::Button, // HTSYSMENU, HTMINBUTTON, HTMAXBUTTON, HTCLOSE, HTHELP
+        10..=18 => WindowArea::Border,             // HTLEFT … HTBOTTOMRIGHT, HTBORDER
+        _ => WindowArea::Nowhere,                  // HTNOWHERE, HTTRANSPARENT, HTERROR, others
+    }
+}
+
+/// Session helper: `window.hitTest`.
+pub async fn hit_test(params: WindowHitTestParams) -> Result<Reply, ErrorObject> {
+    #[cfg(windows)]
+    {
+        let hit = tokio::task::spawn_blocking(move || {
+            crate::os::wintrack::hit_test(params.id, params.x, params.y)
+        })
+        .await
+        .map_err(|_| ErrorObject::new(ErrorCode::InternalError, "the hit test failed"))?
+        .map_err(|err| crate::dispatch::io_error("cannot ask the window", &err))?;
+        Reply::ok(&vmpane_agent_proto::methods::WindowHitTestResult { area: area(hit) })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = params;
+        Err(unsupported("window.hitTest"))
+    }
+}
+
+/// Session helper: `window.move`.
+pub async fn move_window(params: WindowMoveParams) -> Result<Reply, ErrorObject> {
+    if params.rect[2] <= 0 || params.rect[3] <= 0 {
+        return Err(ErrorObject::new(
+            ErrorCode::InvalidParams,
+            "an empty rectangle",
+        ));
+    }
+    #[cfg(windows)]
+    {
+        let rect = tokio::task::spawn_blocking(move || {
+            crate::os::wintrack::move_window(params.id, params.rect)
+        })
+        .await
+        .map_err(|_| ErrorObject::new(ErrorCode::InternalError, "the move failed"))?
+        .map_err(|err| crate::dispatch::io_error("cannot move the window", &err))?;
+        Reply::ok(&vmpane_agent_proto::methods::WindowMoveResult { rect })
+    }
+    #[cfg(not(windows))]
+    {
+        Err(unsupported("window.move"))
+    }
+}
+
 /// Session helper: `input.text`.
 pub async fn input_text(params: InputTextParams) -> Result<Reply, ErrorObject> {
     if params.text.chars().count() > vmpane_agent_proto::limits::INPUT_TEXT_MAX {
@@ -523,6 +578,21 @@ mod tests {
             style: WS_CAPTION,
             ..RawWindow::default()
         }
+    }
+
+    #[test]
+    fn hit_test_answers_name_the_window_part() {
+        let areas: Vec<WindowArea> = [1, 2, 20, 8, 13, 17, 0, -1, -2]
+            .into_iter()
+            .map(area)
+            .collect();
+        use WindowArea::*;
+        assert_eq!(
+            areas,
+            [
+                Client, Caption, Button, Button, Border, Border, Nowhere, Nowhere, Nowhere
+            ]
+        );
     }
 
     #[test]

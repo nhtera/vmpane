@@ -8,7 +8,8 @@ use vmpane_agent_proto::error::ErrorCode;
 use vmpane_agent_proto::jsonrpc::{ErrorObject, Request};
 use vmpane_agent_proto::methods::{
     ClipboardContents, DisplaySetParams, Empty, FilePushParams, InputTextParams, PathParams,
-    ScreenElementsParams, SessionStateResult, ShellSeamlessParams, WindowIdParams, cap, method,
+    ScreenElementsParams, SessionStateResult, ShellSeamlessParams, WindowHitTestParams,
+    WindowIdParams, WindowMoveParams, cap, method,
 };
 
 use crate::agent::Role;
@@ -37,7 +38,9 @@ fn required_cap(name: &str) -> Option<&'static str> {
         method::WINDOWS_LIST
         | method::WINDOW_ACTIVATE
         | method::WINDOW_CLOSE
-        | method::SHELL_SEAMLESS => cap::WINDOWS,
+        | method::SHELL_SEAMLESS
+        | method::WINDOW_HIT_TEST
+        | method::WINDOW_MOVE => cap::WINDOWS,
         method::INPUT_TEXT => cap::INPUT_TEXT,
         _ => return None,
     })
@@ -165,6 +168,8 @@ pub async fn handle(
         | method::WINDOW_CLOSE
         | method::SHELL_SEAMLESS
         | method::INPUT_TEXT
+        | method::WINDOW_HIT_TEST
+        | method::WINDOW_MOVE
         | method::DISPLAY_SET => {
             // The desktop's windows and display are the signed-in user's: served by their session helper, which
             // sends `windows.changed` on through us once it was asked for the list.
@@ -179,6 +184,10 @@ pub async fn handle(
                     relay_params(&request.decode_params::<ShellSeamlessParams>()?)
                 }
                 method::INPUT_TEXT => relay_params(&request.decode_params::<InputTextParams>()?),
+                method::WINDOW_HIT_TEST => {
+                    relay_params(&request.decode_params::<WindowHitTestParams>()?)
+                }
+                method::WINDOW_MOVE => relay_params(&request.decode_params::<WindowMoveParams>()?),
                 _ => relay_params(&request.decode_params::<WindowIdParams>()?),
             };
             let (value, _) = link.call(name, params, |_| Vec::new()).await?;
@@ -244,6 +253,12 @@ async fn handle_in_session(
         }
         method::WINDOW_CLOSE if crate::wintrack::SUPPORTED => {
             crate::wintrack::close(request.decode_params()?).await
+        }
+        method::WINDOW_HIT_TEST if crate::wintrack::SUPPORTED => {
+            crate::wintrack::hit_test(request.decode_params()?).await
+        }
+        method::WINDOW_MOVE if crate::wintrack::SUPPORTED => {
+            crate::wintrack::move_window(request.decode_params()?).await
         }
         method::INPUT_TEXT if crate::wintrack::SUPPORTED => {
             crate::wintrack::input_text(request.decode_params()?).await

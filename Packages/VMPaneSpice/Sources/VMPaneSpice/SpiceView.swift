@@ -27,6 +27,12 @@ final class SpiceView: MTKView {
     /// Seamless mode: types what a Mac input method composed into the guest as characters (`input.text`). Set, keys
     /// go to the Mac's input method whenever one is selected (Vietnamese Telex, Pinyin), plain layouts stay scancodes.
     var typeText: ((String) -> Void)?
+    /// Seamless mode: whether a guest pixel is its window's title bar (asked at each press). Set, a drag from the title
+    /// bar moves the Mac window here, at the Mac's pace, and `windowMoved` tells the guest where once it ends.
+    var isTitleBar: ((CGPoint) async -> Bool)?
+    var windowMoved: (() -> Void)?
+    /// A left press while the title-bar question is out (its events kept), or the window being moved.
+    var titleBarPress = TitleBarPress.none
     /// Keys whose press the input method took: their release is not the guest's either.
     var keysComposed: Set<UInt16> = []
     /// The key the input method is handling now, and what it did with it.
@@ -197,18 +203,29 @@ final class SpiceView: MTKView {
 
     override func mouseMoved(with event: NSEvent) { pointer(event) }
     override func mouseDragged(with event: NSEvent) {
+        if titleBarDragged(event) { return }
         pointer(event)
         dragLeaving(event)
     }
     override func rightMouseDragged(with event: NSEvent) { pointer(event) }
     override func otherMouseDragged(with event: NSEvent) { pointer(event) }
     override func mouseDown(with event: NSEvent) {
+        if titleBarPressed(event) { return }
+        leftDown(event)
+    }
+
+    func leftDown(_ event: NSEvent) {
         dragOutState = .idle
         presses += 1
         button(.left, event, pressed: true)
     }
 
     override func mouseUp(with event: NSEvent) {
+        if titleBarReleased(event) { return }
+        leftUp(event)
+    }
+
+    func leftUp(_ event: NSEvent) {
         dragOutState = .idle
         button(.left, event, pressed: false)
     }

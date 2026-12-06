@@ -192,3 +192,32 @@ public struct AgentInputTextParams: Codable, Equatable, Sendable {
 
     public init(text: String) { self.text = text }
 }
+
+/// `window.hitTest` params: a guest display pixel.
+public struct AgentWindowHitTestParams: Codable, Equatable, Sendable {
+    public var id: UInt64
+    public var x: Int32
+    public var y: Int32
+
+    public init(id: UInt64, x: Int32, y: Int32) {
+        self.id = id
+        self.x = x
+        self.y = y
+    }
+}
+
+/// `window.hitTest` result: `client`, `caption`, `border`, `button` or `nowhere` (anything else: treat as client).
+public struct AgentWindowHitTestResult: Codable, Equatable, Sendable {
+    public var area: String
+}
+
+/// `window.move` params (and result: `rect` where Windows put the frame).
+public struct AgentWindowMoveParams: Codable, Equatable, Sendable {
+    public var id: UInt64
+    public var rect: [Int32]
+
+    public init(id: UInt64, rect: [Int32]) {
+        self.id = id
+        self.rect = rect
+    }
+}

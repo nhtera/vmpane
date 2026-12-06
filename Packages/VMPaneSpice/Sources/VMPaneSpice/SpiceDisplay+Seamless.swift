@@ -67,6 +67,10 @@ public final class SeamlessCrops {
     public var onClose: ((UInt64) -> Void)?
     /// Text a Mac input method composed in a guest window's Mac window: the guest should type it there.
     public var onType: ((String) -> Void)?
+    /// Whether a guest pixel is window `id`'s title bar (a press there moves the Mac window).
+    public var isTitleBar: ((UInt64, CGPoint) async -> Bool)?
+    /// A guest window's Mac window was moved by its title bar: the guest should put the window at this rectangle.
+    public var onMove: ((UInt64, CGRect) -> Void)?
 
     init(owner: SpiceDisplay) {
         self.owner = owner
@@ -147,8 +151,22 @@ public final class SeamlessCrops {
         let crop = Crop(window: window, view: view, renderer: renderer, shown: shown)
         place(crop)
         display?.addRenderer(renderer)
+        wire(view, window, shown)
+        return crop
+    }
+
+    /// The keyboard, title-bar moves, ⌘W/⌘Q and activation of the Mac window showing `shown`.
+    private func wire(_ view: SpiceView, _ window: SeamlessCropWindow, _ shown: SeamlessWindow) {
+        let id = shown.id
         let center = NotificationCenter.default
         view.typeText = { [weak self] text in self?.onType?(text) }
+        if shown.kind != .popup {
+            view.isTitleBar = { [weak self] point in await self?.isTitleBar?(id, point) ?? false }
+            view.windowMoved = { [weak self, weak window] in
+                guard let self, let window, let geometry = self.geometry else { return }
+                self.onMove?(id, geometry.guestRect(for: window.frame).integral)
+            }
+        }
         view.windowShortcut = { [weak self] key in
             guard let self, let shown = self.crops[id]?.shown else { return false }
             // ⌘W: this window; ⌘Q: every window of its app, as quitting it on the Mac would.
@@ -170,7 +188,6 @@ public final class SeamlessCrops {
             center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak view] _ in
                 MainActor.assumeIsolated { view?.focusLost() }
             })
-        return crop
     }
 
     /// Puts the window where the guest has it, its renderer on its part of the display.

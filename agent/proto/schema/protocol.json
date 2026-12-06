@@ -1109,6 +1109,71 @@
       ],
       "type": "object"
     },
+    "WindowArea": {
+      "description": "What a window part is, as the window itself says (`WM_NCHITTEST`).",
+      "oneOf": [
+        {
+          "const": "client",
+          "description": "Its contents (anything a press does is the app's).",
+          "type": "string"
+        },
+        {
+          "const": "caption",
+          "description": "Where a drag moves the window.",
+          "type": "string"
+        },
+        {
+          "const": "border",
+          "description": "A resize border or corner.",
+          "type": "string"
+        },
+        {
+          "const": "button",
+          "description": "Minimize, maximize, close, the system menu.",
+          "type": "string"
+        },
+        {
+          "const": "nowhere",
+          "description": "Not the window's (transparent there, or outside it).",
+          "type": "string"
+        }
+      ]
+    },
+    "WindowHitTestParams": {
+      "description": "`window.hitTest` params: a display pixel.",
+      "properties": {
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "WindowHitTestResult": {
+      "properties": {
+        "area": {
+          "$ref": "#/$defs/WindowArea"
+        }
+      },
+      "required": [
+        "area"
+      ],
+      "type": "object"
+    },
     "WindowIdParams": {
       "description": "`window.activate` / `window.close` params.",
       "properties": {
@@ -1153,6 +1218,47 @@
           "type": "string"
         }
       ]
+    },
+    "WindowMoveParams": {
+      "description": "`window.move` params and result: `[x, y, width, height]` in display pixels, the window as drawn (DWM's extended\nframe bounds, without invisible resize borders).",
+      "properties": {
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rect": {
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "rect"
+      ],
+      "type": "object"
+    },
+    "WindowMoveResult": {
+      "properties": {
+        "rect": {
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "rect"
+      ],
+      "type": "object"
     },
     "WindowState": {
       "enum": [
@@ -1636,6 +1742,28 @@
       },
       "result": {
         "$ref": "#/$defs/Empty"
+      }
+    },
+    "window.hitTest": {
+      "cap": "windows",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/WindowHitTestParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WindowHitTestResult"
+      }
+    },
+    "window.move": {
+      "cap": "windows",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/WindowMoveParams"
+      },
+      "result": {
+        "$ref": "#/$defs/WindowMoveResult"
       }
     },
     "windows.changed": {

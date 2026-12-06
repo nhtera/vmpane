@@ -67,6 +67,12 @@ pub mod method {
     /// Readies the desktop for seamless mode, or puts it back ([`cap::WINDOWS`]): the taskbar hidden, the work area
     /// where maximized windows go, transparency effects off (Mica draws the wallpaper into windows).
     pub const SHELL_SEAMLESS: &str = "shell.seamless";
+    /// What part of a window a display pixel is (`WM_NCHITTEST`): its title bar, a border, a caption button or its
+    /// contents ([`cap::WINDOWS`]). The host moves windows itself when a press lands on a title bar.
+    pub const WINDOW_HIT_TEST: &str = "window.hitTest";
+    /// Moves (and sizes) a window to a rectangle in display pixels as drawn; answers where Windows put it
+    /// ([`cap::WINDOWS`]).
+    pub const WINDOW_MOVE: &str = "window.move";
     /// Types text into the window with the keyboard, as Unicode characters (what a Mac input method composed:
     /// Vietnamese Telex, Pinyin, the emoji picker), served by the session helper ([`cap::INPUT_TEXT`]).
     pub const INPUT_TEXT: &str = "input.text";
@@ -788,4 +794,51 @@ pub struct ShellSeamlessParams {
 #[serde(rename_all = "camelCase")]
 pub struct InputTextParams {
     pub text: String,
+}
+
+/// `window.hitTest` params: a display pixel.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowHitTestParams {
+    pub id: u64,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// What a window part is, as the window itself says (`WM_NCHITTEST`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum WindowArea {
+    /// Its contents (anything a press does is the app's).
+    #[default]
+    Client,
+    /// Where a drag moves the window.
+    Caption,
+    /// A resize border or corner.
+    Border,
+    /// Minimize, maximize, close, the system menu.
+    Button,
+    /// Not the window's (transparent there, or outside it).
+    Nowhere,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowHitTestResult {
+    pub area: WindowArea,
+}
+
+/// `window.move` params and result: `[x, y, width, height]` in display pixels, the window as drawn (DWM's extended
+/// frame bounds, without invisible resize borders).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowMoveParams {
+    pub id: u64,
+    pub rect: [i32; 4],
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowMoveResult {
+    pub rect: [i32; 4],
 }

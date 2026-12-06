@@ -688,3 +688,82 @@ pub fn type_text(units: &[u16]) -> std::io::Result<()> {
         )))
     }
 }
+
+/// `WM_NCHITTEST` for a display pixel, asked of the window itself (custom title bars answer HTCAPTION for their drag
+/// regions), without waiting long on a hung app.
+pub fn hit_test(id: u64, x: i32, y: i32) -> std::io::Result<isize> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NCHITTEST,
+    };
+    let hwnd = live(id)?;
+    let point = (((y as u32 & 0xFFFF) << 16) | (x as u32 & 0xFFFF)) as isize;
+    let mut answer = 0usize;
+    // SAFETY: the message carries no pointers; the answer is written into a local.
+    let sent = unsafe {
+        SendMessageTimeoutW(
+            hwnd,
+            WM_NCHITTEST,
+            WPARAM(0),
+            LPARAM(point),
+            SMTO_ABORTIFHUNG,
+            200,
+            Some(&mut answer),
+        )
+    };
+    if sent.0 == 0 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "the window did not answer",
+        ));
+    }
+    Ok(answer as isize)
+}
+
+/// Puts the window's drawn frame at `rect` (display pixels): Windows positions the window rectangle, which includes
+/// invisible resize borders, so the borders are added back. Answers the drawn frame Windows gave it.
+pub fn move_window(id: u64, rect: [i32; 4]) -> std::io::Result<[i32; 4]> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos,
+    };
+    let hwnd = live(id)?;
+    let frame = |hwnd: HWND| -> RECT {
+        let mut frame = RECT::default();
+        // SAFETY: writes one RECT.
+        let _ = unsafe {
+            DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                std::ptr::from_mut(&mut frame).cast(),
+                std::mem::size_of::<RECT>() as u32,
+            )
+        };
+        frame
+    };
+    let mut outer = RECT::default();
+    // SAFETY: as above.
+    unsafe { GetWindowRect(hwnd, &mut outer) }.map_err(std::io::Error::other)?;
+    let drawn = frame(hwnd);
+    // The invisible borders: how far the window rectangle reaches past the drawn frame on each side.
+    let (left, top) = (drawn.left - outer.left, drawn.top - outer.top);
+    let (right, bottom) = (outer.right - drawn.right, outer.bottom - drawn.bottom);
+    // SAFETY: the handle was checked; no pointers.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            rect[0] - left,
+            rect[1] - top,
+            rect[2] + left + right,
+            rect[3] + top + bottom,
+            SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER,
+        )
+    }
+    .map_err(std::io::Error::other)?;
+    let now = frame(hwnd);
+    Ok([
+        now.left,
+        now.top,
+        now.right - now.left,
+        now.bottom - now.top,
+    ])
+}

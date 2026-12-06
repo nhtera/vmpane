@@ -165,6 +165,31 @@ extension HelperController {
         }
     }
 
+    /// Whether a guest pixel is the title bar of window `id` (false when the guest cannot say in time: a press then
+    /// stays the guest's).
+    public func seamlessIsTitleBar(_ id: UInt64, x: Int, y: Int) async -> Bool {
+        guard let connection = await agentHub.connection, abs(x) <= 32767, abs(y) <= 32767 else { return false }
+        do {
+            let params = try RPCParams.encode(AgentWindowHitTestParams(id: id, x: Int32(x), y: Int32(y))).get()
+            let call = try await connection.call(AgentMethod.windowHitTest, params, timeout: .milliseconds(500))
+            return try RPCParams.decode(AgentWindowHitTestResult.self, from: call.result).get().area == "caption"
+        } catch {
+            return false
+        }
+    }
+
+    /// Moves guest window `id`'s frame to `rect` (guest pixels), where its Mac window was dragged.
+    public func seamlessMove(_ id: UInt64, to rect: CGRect) async {
+        guard let connection = await agentHub.connection, rect.width > 0, rect.height > 0 else { return }
+        let values = [rect.minX, rect.minY, rect.width, rect.height].map { Int32(max(min($0.rounded(), 32767), -32767)) }
+        do {
+            let params = try RPCParams.encode(AgentWindowMoveParams(id: id, rect: values)).get()
+            _ = try await connection.call(AgentMethod.windowMove, params, timeout: .seconds(2))
+        } catch {
+            Self.log.notice("window.move failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
     /// Brings a guest window to the front with the keyboard (a Mac window of it became key).
     public func seamlessActivate(_ id: UInt64) async {
         await seamlessWindowCall(AgentMethod.windowActivate, id)
