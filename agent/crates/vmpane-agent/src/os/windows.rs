@@ -11,6 +11,7 @@ use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows::Win32::System::SystemInformation::SetSystemTime;
 use windows::Win32::System::Time::FileTimeToSystemTime;
 
+pub mod apps;
 pub mod clipboard;
 mod drag;
 mod net;

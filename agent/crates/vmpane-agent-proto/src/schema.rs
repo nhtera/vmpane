@@ -123,6 +123,9 @@ pub fn protocol_document() -> Value {
             method::WINDOW_MOVE,
             Some(cap::WINDOWS),
         ),
+        request::<Empty, AppsList>(&mut g, method::APPS_LIST, Some(cap::APPS)),
+        request::<AppIconParams, AppIcon>(&mut g, method::APPS_ICON, Some(cap::APPS)),
+        request::<AppLaunchParams, Empty>(&mut g, method::APPS_LAUNCH, Some(cap::APPS)),
     ];
     let mut methods = Map::new();
     for e in entries {

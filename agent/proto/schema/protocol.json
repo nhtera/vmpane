@@ -46,6 +46,69 @@
       ],
       "type": "object"
     },
+    "AppIcon": {
+      "description": "`apps.icon` result: a PNG, base64 (at most [`crate::limits::MAX_STRING`] characters).",
+      "properties": {
+        "png": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "png"
+      ],
+      "type": "object"
+    },
+    "AppIconParams": {
+      "description": "`apps.icon` params: the app, and the icon's size in pixels (16 to 256).",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "size": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "size"
+      ],
+      "type": "object"
+    },
+    "AppLaunchParams": {
+      "description": "`apps.launch` params: the app, and guest paths of files to open (each with its default app for now).",
+      "properties": {
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "AppsList": {
+      "description": "`apps.list` result: at most [`crate::limits::MAX_APPS`], by name.",
+      "properties": {
+        "apps": {
+          "items": {
+            "$ref": "#/$defs/GuestApp"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "apps"
+      ],
+      "type": "object"
+    },
     "ClipboardChanged": {
       "description": "guest → host notification when the guest clipboard changes (rate-limited by the host).",
       "properties": {
@@ -597,6 +660,24 @@
       },
       "required": [
         "thawed"
+      ],
+      "type": "object"
+    },
+    "GuestApp": {
+      "description": "One app of `apps.list`. Every string is the guest's: untrusted.",
+      "properties": {
+        "id": {
+          "description": "What `apps.icon` and `apps.launch` take: the app's AppUserModelID or path in the Start menu's apps folder.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name the Start menu shows, cut to [`crate::limits::WINDOW_MAX_TITLE`] characters.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
       ],
       "type": "object"
     },
@@ -1447,6 +1528,39 @@
       },
       "result": {
         "$ref": "#/$defs/Empty"
+      }
+    },
+    "apps.icon": {
+      "cap": "apps",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/AppIconParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AppIcon"
+      }
+    },
+    "apps.launch": {
+      "cap": "apps",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/AppLaunchParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "apps.list": {
+      "cap": "apps",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/AppsList"
       }
     },
     "clipboard.changed": {

@@ -38,21 +38,6 @@ public enum AgentMethod {
     public static let dragProbe = "drag.probe"
     /// Milliseconds since the signed-in session last took input (`AgentCap.inputIdle`, Windows guests).
     public static let inputIdle = "input.idle"
-    /// The guest's app windows, top to bottom (`AgentCap.windows`). The first call on a connection starts
-    /// `windowsChanged` on it.
-    public static let windowsList = "windows.list"
-    /// Guest → host: windows that came, changed or went since the last list or change.
-    public static let windowsChanged = "windows.changed"
-    public static let windowActivate = "window.activate"
-    public static let windowClose = "window.close"
-    /// Readies the guest desktop for seamless mode or puts it back (`AgentCap.windows`).
-    public static let shellSeamless = "shell.seamless"
-    /// Types text into the guest as characters (`AgentCap.inputText`): what a Mac input method composed.
-    public static let inputText = "input.text"
-    /// What part of a window a guest pixel is (`AgentCap.windows`): `client`, `caption`, `border`, `button`, `nowhere`.
-    public static let windowHitTest = "window.hitTest"
-    /// Moves a guest window's drawn frame to a rectangle (`AgentCap.windows`).
-    public static let windowMove = "window.move"
 
     /// Methods the guest may send. Anything else from the guest is a protocol violation.
     public static let fromGuest: Set<String> = [hello, agentHeartbeat, execExited, clipboardChanged, windowsChanged]
@@ -84,10 +69,6 @@ public enum AgentCap {
     public static let drag = "drag"
     /// `input.idle`: the helper can tell when the guest takes input again (Windows guests).
     public static let inputIdle = "input.idle"
-    /// `windows.list`, `windows.changed`, `window.activate`, `window.close` (Windows guests): seamless mode.
-    public static let windows = "windows"
-    /// `input.text` (Windows guests).
-    public static let inputText = "input.text"
 }
 
 /// The agent protocol's own error codes (JSON-RPC's standard ones are in `ControlErrorCode`).

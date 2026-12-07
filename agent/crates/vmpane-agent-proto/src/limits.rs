@@ -35,6 +35,9 @@ pub const WINDOW_MAX_TITLE: usize = 256;
 pub const MAX_WINDOWS_CHANGED_PER_SECOND: u32 = 30;
 /// `input.text`: at most this many characters in one call.
 pub const INPUT_TEXT_MAX: usize = 4096;
+/// `apps.list`: at most this many apps; `apps.launch`: at most this many files.
+pub const MAX_APPS: usize = 512;
+pub const MAX_LAUNCH_FILES: usize = 64;
 
 /// The limits as a value, for the generated schema.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]

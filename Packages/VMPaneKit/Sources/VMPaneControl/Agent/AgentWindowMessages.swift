@@ -1,6 +1,39 @@
 import CoreGraphics
 import Foundation
 
+/// Seamless mode's methods (Windows guests).
+extension AgentMethod {
+    /// The guest's app windows, top to bottom (`AgentCap.windows`). The first call on a connection starts
+    /// `windowsChanged` on it.
+    public static let windowsList = "windows.list"
+    /// Guest → host: windows that came, changed or went since the last list or change.
+    public static let windowsChanged = "windows.changed"
+    public static let windowActivate = "window.activate"
+    public static let windowClose = "window.close"
+    /// Readies the guest desktop for seamless mode or puts it back (`AgentCap.windows`).
+    public static let shellSeamless = "shell.seamless"
+    /// Types text into the guest as characters (`AgentCap.inputText`): what a Mac input method composed.
+    public static let inputText = "input.text"
+    /// What part of a window a guest pixel is (`AgentCap.windows`): `client`, `caption`, `border`, `button`, `nowhere`.
+    public static let windowHitTest = "window.hitTest"
+    /// Moves a guest window's drawn frame to a rectangle (`AgentCap.windows`).
+    public static let windowMove = "window.move"
+    /// The apps the signed-in user can start, an app's icon, starting one (`AgentCap.apps`, Windows guests).
+    public static let appsList = "apps.list"
+    public static let appsIcon = "apps.icon"
+    public static let appsLaunch = "apps.launch"
+}
+
+/// Seamless mode's caps (Windows guests).
+extension AgentCap {
+    /// `windows.list`, `windows.changed`, `window.activate`, `window.close` (Windows guests): seamless mode.
+    public static let windows = "windows"
+    /// `input.text` (Windows guests).
+    public static let inputText = "input.text"
+    /// `apps.list`, `apps.icon`, `apps.launch` (Windows guests).
+    public static let apps = "apps"
+}
+
 // MARK: display (seamless mode sets it)
 
 /// What `display.set` left the guest with: the driver's closest mode, and the text scale Windows took (nil: unchanged).
@@ -224,5 +257,52 @@ public struct AgentWindowMoveParams: Codable, Equatable, Sendable {
     public init(id: UInt64, rect: [Int32]) {
         self.id = id
         self.rect = rect
+    }
+}
+
+// MARK: apps (seamless mode's Mac apps)
+
+/// One app the guest's user can start. Every string is the guest's: untrusted.
+public struct AgentGuestApp: Codable, Equatable, Sendable {
+    /// Its AppUserModelID or path in the Start menu's apps folder (what `apps.icon` and `apps.launch` take).
+    public var id: String
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+public struct AgentAppsList: Codable, Equatable, Sendable {
+    public var apps: [AgentGuestApp]
+
+    public init(apps: [AgentGuestApp]) { self.apps = apps }
+}
+
+public struct AgentAppIconParams: Codable, Equatable, Sendable {
+    public var id: String
+    /// Pixels, 16 to 256.
+    public var size: UInt32
+
+    public init(id: String, size: UInt32) {
+        self.id = id
+        self.size = size
+    }
+}
+
+/// A PNG, base64.
+public struct AgentAppIcon: Codable, Equatable, Sendable {
+    public var png: String
+}
+
+public struct AgentAppLaunchParams: Codable, Equatable, Sendable {
+    public var id: String
+    /// Guest paths of files to open.
+    public var files: [String]
+
+    public init(id: String, files: [String] = []) {
+        self.id = id
+        self.files = files
     }
 }

@@ -73,6 +73,13 @@ pub mod method {
     /// Moves (and sizes) a window to a rectangle in display pixels as drawn; answers where Windows put it
     /// ([`cap::WINDOWS`]).
     pub const WINDOW_MOVE: &str = "window.move";
+    /// The apps the signed-in user can start (the Start menu's All apps: desktop programs and Store apps), served by
+    /// the session helper ([`cap::APPS`]).
+    pub const APPS_LIST: &str = "apps.list";
+    /// An app's icon as PNG ([`cap::APPS`]).
+    pub const APPS_ICON: &str = "apps.icon";
+    /// Starts an app, optionally opening files with it ([`cap::APPS`]).
+    pub const APPS_LAUNCH: &str = "apps.launch";
     /// Types text into the window with the keyboard, as Unicode characters (what a Mac input method composed:
     /// Vietnamese Telex, Pinyin, the emoji picker), served by the session helper ([`cap::INPUT_TEXT`]).
     pub const INPUT_TEXT: &str = "input.text";
@@ -113,6 +120,8 @@ pub mod cap {
     pub const WINDOWS: &str = "windows";
     /// `input.text` (Windows guests).
     pub const INPUT_TEXT: &str = "input.text";
+    /// `apps.list`, `apps.icon`, `apps.launch` (Windows guests).
+    pub const APPS: &str = "apps";
 }
 
 /// Who sends a method.
@@ -849,4 +858,45 @@ pub struct WindowMoveParams {
 #[serde(rename_all = "camelCase")]
 pub struct WindowMoveResult {
     pub rect: [i32; 4],
+}
+
+/// One app of `apps.list`. Every string is the guest's: untrusted.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GuestApp {
+    /// What `apps.icon` and `apps.launch` take: the app's AppUserModelID or path in the Start menu's apps folder.
+    pub id: String,
+    /// The name the Start menu shows, cut to [`crate::limits::WINDOW_MAX_TITLE`] characters.
+    pub name: String,
+}
+
+/// `apps.list` result: at most [`crate::limits::MAX_APPS`], by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppsList {
+    pub apps: Vec<GuestApp>,
+}
+
+/// `apps.icon` params: the app, and the icon's size in pixels (16 to 256).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppIconParams {
+    pub id: String,
+    pub size: u32,
+}
+
+/// `apps.icon` result: a PNG, base64 (at most [`crate::limits::MAX_STRING`] characters).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppIcon {
+    pub png: String,
+}
+
+/// `apps.launch` params: the app, and guest paths of files to open (each with its default app for now).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppLaunchParams {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
 }

@@ -79,10 +79,7 @@ extension HelperController {
                 if Self.seamlessTick * quietTicks >= Self.seamlessRelist { listed = false }
             }
             guard connected, !listed else { continue }
-            if let display, shownDisplay == nil {
-                shownDisplay = await seamlessSetDisplay(display)
-                if shownDisplay != nil { await seamlessShell(enabled: true, workArea: display.workArea) }
-            }
+            if let display, shownDisplay == nil { shownDisplay = await seamlessPrepare(display) }
             if let list = await seamlessList() {
                 model.reset(list)
                 listed = true
@@ -90,6 +87,15 @@ extension HelperController {
                 await update(model, shownDisplay)
             }
         }
+    }
+
+    /// A new agent connection's desktop: the display sized, the shell readied, and (once per connection) the guest's
+    /// apps as Mac apps (Launchpad, Spotlight, the Dock). Nil when the display could not be set yet (nobody signed in).
+    private func seamlessPrepare(_ display: SeamlessDisplay) async -> AgentDisplaySetResult? {
+        guard let shown = await seamlessSetDisplay(display) else { return nil }
+        await seamlessShell(enabled: true, workArea: display.workArea)
+        Task { await self.refreshAppStubs() }
+        return shown
     }
 
     /// `windows.list`, or nil without an agent, a signed-in user or the cap.

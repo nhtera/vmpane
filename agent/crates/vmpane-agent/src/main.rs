@@ -11,6 +11,7 @@
 #![deny(unsafe_code)]
 
 mod agent;
+mod apps;
 mod clipboard;
 #[cfg(any(windows, test))]
 mod clipformat;

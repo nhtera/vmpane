@@ -62,6 +62,10 @@ public enum ControlMethodPolicy {
         // Each action is also decided (and audited) as the single request it stands for.
         "vm.input.batch": .level(.control),
         "vm.screen.read": .level(.observe),
+        // A Windows VM's apps (seamless mode): listing them shows what is installed; starting one is input.
+        "vm.apps.list": .level(.observe),
+        "vm.apps.icon": .level(.observe),
+        "vm.apps.launch": .level(.control),
         // Also needs the VM's "Let agents sign in" (`mcp.signIn`), and the person's yes at exec levels.
         "vm.signIn": .level(.control),
         // The person's controls over agents (an agent cannot resume itself).

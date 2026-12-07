@@ -7,9 +7,9 @@ use tokio::sync::mpsc;
 use vmpane_agent_proto::error::ErrorCode;
 use vmpane_agent_proto::jsonrpc::{ErrorObject, Request};
 use vmpane_agent_proto::methods::{
-    ClipboardContents, DisplaySetParams, Empty, FilePushParams, InputTextParams, PathParams,
-    ScreenElementsParams, SessionStateResult, ShellSeamlessParams, WindowHitTestParams,
-    WindowIdParams, WindowMoveParams, cap, method,
+    AppIconParams, AppLaunchParams, ClipboardContents, DisplaySetParams, Empty, FilePushParams,
+    InputTextParams, PathParams, ScreenElementsParams, SessionStateResult, ShellSeamlessParams,
+    WindowHitTestParams, WindowIdParams, WindowMoveParams, cap, method,
 };
 
 use crate::agent::Role;
@@ -42,6 +42,7 @@ fn required_cap(name: &str) -> Option<&'static str> {
         | method::WINDOW_HIT_TEST
         | method::WINDOW_MOVE => cap::WINDOWS,
         method::INPUT_TEXT => cap::INPUT_TEXT,
+        method::APPS_LIST | method::APPS_ICON | method::APPS_LAUNCH => cap::APPS,
         _ => return None,
     })
 }
@@ -170,6 +171,9 @@ pub async fn handle(
         | method::INPUT_TEXT
         | method::WINDOW_HIT_TEST
         | method::WINDOW_MOVE
+        | method::APPS_LIST
+        | method::APPS_ICON
+        | method::APPS_LAUNCH
         | method::DISPLAY_SET => {
             // The desktop's windows and display are the signed-in user's: served by their session helper, which
             // sends `windows.changed` on through us once it was asked for the list.
@@ -188,6 +192,8 @@ pub async fn handle(
                     relay_params(&request.decode_params::<WindowHitTestParams>()?)
                 }
                 method::WINDOW_MOVE => relay_params(&request.decode_params::<WindowMoveParams>()?),
+                method::APPS_ICON => relay_params(&request.decode_params::<AppIconParams>()?),
+                method::APPS_LAUNCH => relay_params(&request.decode_params::<AppLaunchParams>()?),
                 _ => relay_params(&request.decode_params::<WindowIdParams>()?),
             };
             let (value, _) = link.call(name, params, |_| Vec::new()).await?;
@@ -253,6 +259,13 @@ async fn handle_in_session(
         }
         method::WINDOW_CLOSE if crate::wintrack::SUPPORTED => {
             crate::wintrack::close(request.decode_params()?).await
+        }
+        method::APPS_LIST if crate::apps::SUPPORTED => crate::apps::list().await,
+        method::APPS_ICON if crate::apps::SUPPORTED => {
+            crate::apps::icon(request.decode_params()?).await
+        }
+        method::APPS_LAUNCH if crate::apps::SUPPORTED => {
+            crate::apps::launch(request.decode_params()?).await
         }
         method::WINDOW_HIT_TEST if crate::wintrack::SUPPORTED => {
             crate::wintrack::hit_test(request.decode_params()?).await
