@@ -26,12 +26,20 @@ private func pngIcon() throws -> Data {
     let app = try writer.write(id: "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", name: "Notepad", png: try pngIcon())
     #expect(app.lastPathComponent == "Notepad.app")
     let info = try #require(NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")))
-    #expect(info["CFBundleExecutable"] as? String == "open")
-    #expect(info["CFBundleIconFile"] as? String == "AppIcon")
+    #expect(info["CFBundleIconFile"] as? String == "applet")
     #expect((info["CFBundleIdentifier"] as? String)?.hasPrefix("app.vmpane.guestapp.") == true)
-    let script = try String(contentsOf: app.appendingPathComponent("Contents/MacOS/open"), encoding: .utf8)
+    #expect(info["CFBundleDocumentTypes"] != nil)
+    let script = AppStubWriter.script(url: try #require(writer.url(for: "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")))
     #expect(script.contains("vmpane://open?vm=\(vm.uuidString)&app=Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"))
-    #expect(FileManager.default.fileExists(atPath: app.appendingPathComponent("Contents/Resources/AppIcon.icns").path))
+    #expect(script.contains("on open theFiles"))
+    #expect(FileManager.default.fileExists(atPath: app.appendingPathComponent("Contents/Resources/applet.icns").path))
+    // Signed (ad hoc) after its Info.plist became ours.
+    let check = Process()
+    check.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+    check.arguments = ["--verify", app.path]
+    try check.run()
+    check.waitUntilExit()
+    #expect(check.terminationStatus == 0)
     #expect(writer.existing().keys.sorted() == ["Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"])
 }
 
@@ -39,14 +47,17 @@ private func pngIcon() throws -> Data {
     let folder = try tempFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let writer = AppStubWriter(folder: folder, vmID: UUID())
-    let app = try writer.write(id: "x' ; rm -rf ~ ; '", name: "../../evil/\u{7}name:", png: Data("not a png".utf8))
+    let hostile = "x\" & (do shell script \"rm -rf ~\") & \"\\"
+    let app = try writer.write(id: hostile, name: "../../evil/\u{7}name:", png: Data("not a png".utf8))
     #expect(app.deletingLastPathComponent().path == folder.path)
     #expect(app.lastPathComponent == "evilname.app")
-    let script = try String(contentsOf: app.appendingPathComponent("Contents/MacOS/open"), encoding: .utf8)
-    // The id is percent-encoded inside one single-quoted word: no quote of its own survives.
-    #expect(script.split(separator: "'").count == 3)
+    // The id is percent-encoded: no quote or backslash of its own reaches the script.
+    let script = AppStubWriter.script(url: try #require(writer.url(for: hostile)))
+    #expect(!script.contains("rm -rf ~"))
+    let plain = AppStubWriter.script(url: try #require(writer.url(for: "plain")))
+    #expect(script.components(separatedBy: "\"").count == plain.components(separatedBy: "\"").count)  // only its own quotes
     let info = try #require(NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")))
-    #expect(info["CFBundleIconFile"] == nil)  // not a PNG: no icon
+    #expect(info["CFBundleIconFile"] as? String != "applet")  // not a PNG: the applet keeps its own icon
 }
 
 @Test func stubsOfAppsTheGuestNoLongerHasGo() throws {

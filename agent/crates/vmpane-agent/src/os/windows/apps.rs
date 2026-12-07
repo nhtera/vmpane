@@ -122,22 +122,77 @@ pub fn read_icon(id: &str, size: u32) -> std::io::Result<(u32, u32, Vec<u8>)> {
     })
 }
 
-/// Starts the app as the Start menu does (`explorer shell:AppsFolder\<id>`), and opens `files` each with its
-/// default app.
+/// Starts the app as the Start menu does (`explorer shell:AppsFolder\<id>`); with `files`, has that app open them:
+/// a Store app through the activation manager, a desktop program with them as its arguments, anything else opens
+/// each with its default app.
 pub fn start(id: &str, files: &[String]) -> std::io::Result<()> {
+    use crate::apps::Opener;
+    if files.is_empty() {
+        return spawn("explorer.exe", &[format!(r"shell:AppsFolder\{id}")]);
+    }
+    match crate::apps::opener(id) {
+        Opener::Packaged(aumid) => activate_for_files(aumid, files),
+        Opener::KnownFolderExe { folder, rest } => {
+            let base = known_folder(folder)?;
+            spawn(&format!(r"{base}\{rest}"), files)
+        }
+        Opener::Exe(exe) => spawn(exe, files),
+        Opener::Default => {
+            for file in files {
+                spawn("explorer.exe", std::slice::from_ref(file))?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Runs `program` with `args`, each quoted (they are paths or a shell: name, never with a quote of their own).
+fn spawn(program: &str, args: &[String]) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    if files.is_empty() {
-        std::process::Command::new("explorer.exe")
-            .raw_arg(format!(r#""shell:AppsFolder\{id}""#))
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()?;
+    let mut command = std::process::Command::new(program);
+    for arg in args {
+        command.raw_arg(format!(r#""{arg}""#));
     }
-    for file in files {
-        std::process::Command::new("explorer.exe")
-            .raw_arg(format!(r#""{file}""#))
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()?;
-    }
+    command.creation_flags(CREATE_NO_WINDOW).spawn()?;
     Ok(())
+}
+
+/// A known folder's path from its GUID in braces.
+fn known_folder(guid: &str) -> std::io::Result<String> {
+    use windows::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    let id = windows::core::GUID::try_from(guid.trim_matches(|c| c == '{' || c == '}'))
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::NotFound, "no such folder"))?;
+    // SAFETY: the returned string is freed once after it was copied.
+    unsafe {
+        let path =
+            SHGetKnownFolderPath(&id, KF_FLAG_DEFAULT, None).map_err(std::io::Error::other)?;
+        let owned = path.to_string().map_err(std::io::Error::other);
+        CoTaskMemFree(Some(path.0.cast()));
+        owned
+    }
+}
+
+/// A Store app opens the files (`IApplicationActivationManager::ActivateForFile`, one call per file).
+fn activate_for_files(aumid: &str, files: &[String]) -> std::io::Result<()> {
+    use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, CoCreateInstance};
+    use windows::Win32::UI::Shell::{
+        ACTIVATEOPTIONS, ApplicationActivationManager, IApplicationActivationManager,
+        IShellItemArray, SHCreateShellItemArrayFromShellItem,
+    };
+    with_com(|| {
+        // SAFETY: COM calls on interfaces owned here.
+        unsafe {
+            let manager: IApplicationActivationManager =
+                CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_LOCAL_SERVER)?;
+            for file in files {
+                let item: IShellItem =
+                    SHCreateItemFromParsingName(&HSTRING::from(file.as_str()), None)?;
+                let array: IShellItemArray = SHCreateShellItemArrayFromShellItem(&item)?;
+                manager.ActivateForFile(&HSTRING::from(aumid), &array, &HSTRING::from("open"))?;
+            }
+            let _ = ACTIVATEOPTIONS(0);
+            Ok(())
+        }
+    })
 }

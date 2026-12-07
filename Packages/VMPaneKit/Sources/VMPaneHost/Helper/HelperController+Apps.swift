@@ -8,12 +8,21 @@ import VMPaneCore
 extension HelperController {
     static let appsWait: Duration = .seconds(90)
 
+    /// `vm.apps.launch`: the app, guest files, and host files to copy in first (VMPane's own app only).
+    private struct LaunchParams: Decodable {
+        var id: String
+        var files: [String]?
+        var hostFiles: [String]?
+    }
+
     private struct IconParams: Decodable {
         var id: String
         var size: UInt32?
     }
 
-    func appsRequest(_ method: String, _ params: JSONValue?) async -> Result<JSONValue, RPCError> {
+    func appsRequest(
+        _ method: String, _ params: JSONValue?, from connection: ControlConnection? = nil
+    ) async -> Result<JSONValue, RPCError> {
         do {
             switch ControlMethod(rawValue: method) {
             case .vmAppsList?:
@@ -32,12 +41,19 @@ extension HelperController {
                 }
                 return .success(.object(["png": .string(data.base64EncodedString())]))
             case .vmAppsLaunch?:
-                let launch = try RPCParams.decode(AgentAppLaunchParams.self, from: params).get()
+                let wanted = try RPCParams.decode(LaunchParams.self, from: params).get()
+                let hostFiles = wanted.hostFiles ?? []
+                // Copying the person's files into the guest is theirs to do (Finder's Open With), never an agent's.
+                if !hostFiles.isEmpty, connection.map({ identity(of: $0).identity }) != .ui {
+                    return .failure(RPCError(.policyDenied, "only VMPane opens Mac files in the guest"))
+                }
+                var launch = AgentAppLaunchParams(id: wanted.id, files: wanted.files ?? [])
                 // Only an app the guest lists: a vmpane:// link from anywhere names nothing else.
                 let listed = try RPCParams.decode(AgentAppsList.self, from: await appsCall(AgentMethod.appsList, .object([:]))).get()
                 guard listed.apps.contains(where: { $0.id == launch.id }) else {
                     return .failure(RPCError(.invalidParams, "the VM has no such app"))
                 }
+                if !hostFiles.isEmpty { launch.files += try await copyForApp(hostFiles) }
                 _ = try await appsCall(AgentMethod.appsLaunch, RPCParams.encode(launch).get())
                 return .success(.object([:]))
             default:
@@ -48,6 +64,19 @@ extension HelperController {
         } catch {
             return .failure(RPCError(.agentUnavailable, String(describing: error)))
         }
+    }
+
+    /// Host files copied into the guest (the drop folder on its desktop) for an app to open: their guest paths.
+    private func copyForApp(_ paths: [String]) async throws -> [String] {
+        guard paths.count <= 64, paths.allSatisfy({ $0.hasPrefix("/") }) else {
+            throw RPCError(.invalidParams, "at most 64 files, by absolute path")
+        }
+        guard let connection = await agentHub.waitForConnection(timeout: Self.appsWait), let peer = await agentHub.status.peer else {
+            throw RPCError(.agentUnavailable, "the guest agent is not connected")
+        }
+        let copied = try await copyIntoGuest(
+            paths.map { URL(fileURLWithPath: $0) }, place: .drop, windows: peer.hello.os == "windows", on: connection)
+        return copied.top
     }
 
     /// An `apps.*` call once the agent is connected with the cap and a user is signed in.

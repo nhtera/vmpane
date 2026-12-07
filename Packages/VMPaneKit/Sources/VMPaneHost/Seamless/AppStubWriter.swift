@@ -58,41 +58,89 @@ public struct AppStubWriter: Sendable {
         return found
     }
 
-    /// Writes (or rewrites) the stub of Windows app `id` named `name`, with `png` as its icon when it is a PNG.
+    /// Where a stub leaves the files it was asked to open, one list per request, for VMPane to read: the
+    /// `vmpane://` link names only the list (a link from a web page can name no file of the person's).
+    public static func handoffFolder(home: URL) -> URL {
+        home.appendingPathComponent("Library/Caches/VMPane/Open", isDirectory: true)
+    }
+
+    /// The stub's AppleScript: opened, it opens `url`; given files (Finder's Open With, a drop on its icon), it writes
+    /// their paths to a new list in the handoff folder and opens `url` with `&files=<list>`.
+    static func script(url: URL) -> String {
+        // The URL is percent-encoded: it holds no quote or backslash, so it is a plain AppleScript string.
+        let link = url.absoluteString
+        return """
+            on run
+            	do shell script "/usr/bin/open " & quoted form of "\(link)"
+            end run
+
+            on open theFiles
+            	set paths to ""
+            	repeat with aFile in theFiles
+            		set paths to paths & POSIX path of aFile & linefeed
+            	end repeat
+            	set handoff to (POSIX path of (path to home folder)) & "Library/Caches/VMPane/Open/"
+            	set token to do shell script "/usr/bin/uuidgen"
+            	set listFile to handoff & token
+            	do shell script "/bin/mkdir -p " & quoted form of handoff
+            	do shell script "/usr/bin/printf %s " & quoted form of paths & " > " & quoted form of listFile
+            	do shell script "/usr/bin/open " & quoted form of ("\(link)&files=" & token)
+            end open
+            """
+    }
+
+    /// Writes (or rewrites) the stub of Windows app `id` named `name`, with `png` as its icon when it is a PNG: an
+    /// AppleScript applet (`osacompile`), so Finder can hand it files, re-signed ad hoc after its Info.plist is ours.
     @discardableResult
     public func write(id: String, name: String, png: Data?) throws -> URL {
-        guard let target = url(for: id) else { throw CocoaError(.fileWriteInvalidFileName) }
+        guard let target = url(for: id), !target.absoluteString.contains("\""), !target.absoluteString.contains("\\") else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
         let bundleName = Self.fileName(name, fallback: "Windows App")
         let app = folder.appendingPathComponent("\(bundleName).app", isDirectory: true)
-        let contents = app.appendingPathComponent("Contents", isDirectory: true)
         let files = FileManager.default
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
         try? files.removeItem(at: app)
-        try files.createDirectory(at: contents.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
-        try files.createDirectory(at: contents.appendingPathComponent("Resources"), withIntermediateDirectories: true)
+        let source = files.temporaryDirectory.appendingPathComponent("vmpane-stub-\(UUID().uuidString).applescript")
+        try Data(Self.script(url: target).utf8).write(to: source)
+        defer { try? files.removeItem(at: source) }
+        try Self.run("/usr/bin/osacompile", ["-o", app.path, source.path])
+        let contents = app.appendingPathComponent("Contents", isDirectory: true)
+        let plistURL = contents.appendingPathComponent("Info.plist")
+        var info = (NSDictionary(contentsOf: plistURL) as? [String: Any]) ?? [:]
         let digest = SHA256.hash(data: Data((vmID.uuidString + id).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-        var info: [String: Any] = [
-            "CFBundleIdentifier": "app.vmpane.guestapp.\(digest)",
-            "CFBundleName": String(bundleName.prefix(15)),
-            "CFBundleDisplayName": bundleName,
-            "CFBundleExecutable": "open",
-            "CFBundlePackageType": "APPL",
-            "CFBundleShortVersionString": "1.0",
-            "CFBundleVersion": "1",
-            "LSMinimumSystemVersion": "15.0",
-            Self.appIDKey: id,
-            "VMPaneVM": vmID.uuidString,
+        info["CFBundleIdentifier"] = "app.vmpane.guestapp.\(digest)"
+        info["CFBundleName"] = String(bundleName.prefix(15))
+        info["CFBundleDisplayName"] = bundleName
+        info[Self.appIDKey] = id
+        info["VMPaneVM"] = vmID.uuidString
+        // Any file: Finder lists the app under Open With (never as the default).
+        info["CFBundleDocumentTypes"] = [
+            [
+                "CFBundleTypeName": "Document", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
+                "LSItemContentTypes": ["public.item"],
+            ]
         ]
-        if let png, Self.writeIcon(png, to: contents.appendingPathComponent("Resources/AppIcon.icns")) {
-            info["CFBundleIconFile"] = "AppIcon"
+        if let png, Self.writeIcon(png, to: contents.appendingPathComponent("Resources/applet.icns")) {
+            info["CFBundleIconFile"] = "applet"
         }
         let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-        try plist.write(to: contents.appendingPathComponent("Info.plist"))
-        // The URL is the only thing the script does; it is single-quoted, and the URL's own characters are encoded.
-        let script = "#!/bin/sh\nexec /usr/bin/open '\(target.absoluteString.replacingOccurrences(of: "'", with: "%27"))'\n"
-        let executable = contents.appendingPathComponent("MacOS/open")
-        try Data(script.utf8).write(to: executable)
-        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        try plist.write(to: plistURL)
+        try Self.run("/usr/bin/codesign", ["--force", "--sign", "-", app.path])
         return app
+    }
+
+    private static func run(_ tool: String, _ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "\(tool) failed"])
+        }
     }
 
     /// Removes the stubs of apps the guest no longer has.

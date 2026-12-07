@@ -211,7 +211,7 @@ public actor HelperController {
         case .vmScreenshot?, .vmScreenRead?, .vmInputKey?, .vmInputText?, .vmInputPointer?, .vmInputScroll?:
             return await displayRequest(request.method, request.params, from: connection)
         case .vmInputBatch?: return await inputBatch(request.params, from: connection)
-        case .vmAppsList?, .vmAppsIcon?, .vmAppsLaunch?: return await appsRequest(request.method, request.params)
+        case .vmAppsList?, .vmAppsIcon?, .vmAppsLaunch?: return await appsRequest(request.method, request.params, from: connection)
         case .vmSignIn?: return await signIn(from: connection)
         case .vmAgentActivity?, .vmAgentTakeOver?, .vmAgentResume?, .vmAgentStop?: return await agentActivityRequest(request.method)
         case .vmDisplayShow?:

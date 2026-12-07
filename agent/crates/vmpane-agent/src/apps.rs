@@ -54,6 +54,38 @@ pub fn valid_id(id: &str) -> bool {
         && !id.contains("..")
 }
 
+/// How an app id is started with files: a Store app by its AppUserModelID (`Package_Hash!App`), a desktop program
+/// by its .exe (a known folder's GUID and the rest of the path, or a full path), or neither (files open with their
+/// default app).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Opener<'a> {
+    Packaged(&'a str),
+    KnownFolderExe { folder: &'a str, rest: &'a str },
+    Exe(&'a str),
+    Default,
+}
+
+pub fn opener(id: &str) -> Opener<'_> {
+    let exe = id.to_lowercase().ends_with(".exe");
+    if id.contains('!') && !id.contains('\\') {
+        return Opener::Packaged(id);
+    }
+    if exe
+        && id.starts_with('{')
+        && let Some(close) = id.find("}\\")
+    {
+        return Opener::KnownFolderExe {
+            folder: &id[..=close],
+            rest: &id[close + 2..],
+        };
+    }
+    let bytes = id.as_bytes();
+    if exe && bytes.len() > 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":\\" {
+        return Opener::Exe(id);
+    }
+    Opener::Default
+}
+
 /// Standard base64 (with padding).
 pub fn base64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -268,6 +300,30 @@ mod tests {
         ] {
             assert!(!valid_id(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn apps_open_files_their_own_way() {
+        assert_eq!(
+            opener("Microsoft.Paint_8wekyb3d8bbwe!App"),
+            Opener::Packaged("Microsoft.Paint_8wekyb3d8bbwe!App")
+        );
+        assert_eq!(
+            opener("{6D809377-6AF0-444B-8957-A3773F02200E}\\7-Zip\\7zFM.exe"),
+            Opener::KnownFolderExe {
+                folder: "{6D809377-6AF0-444B-8957-A3773F02200E}",
+                rest: "7-Zip\\7zFM.exe"
+            }
+        );
+        assert_eq!(
+            opener("C:\\Tools\\app.EXE"),
+            Opener::Exe("C:\\Tools\\app.EXE")
+        );
+        assert_eq!(opener("Microsoft.Windows.Explorer"), Opener::Default);
+        assert_eq!(
+            opener("{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\mmc.exe gpedit.msc"),
+            Opener::Default
+        );
     }
 
     #[test]

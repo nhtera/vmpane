@@ -37,3 +37,17 @@ import VMPaneCore
     #expect(links.methods == [ControlMethod.vmStart.rawValue, ControlMethod.vmAppsLaunch.rawValue])
     #expect(links.calls.first?.params == ["headless": true])
 }
+
+/// Finder's files reach VMPane as a list the stub left, named by a token: read once, fresh and existing paths only.
+@Test func handedOffFilesAreReadOnceAndOnlyAsAbsoluteExistingPaths() throws {
+    let folder = URL(fileURLWithPath: "/tmp/vp-handoff-\(UUID().uuidString.prefix(8))", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let doc = folder.appendingPathComponent("report.docx")
+    try Data("x".utf8).write(to: doc)
+    let token = UUID().uuidString
+    try Data("\(doc.path)\nrelative.txt\n/no/such/file\n".utf8).write(to: folder.appendingPathComponent(token))
+    #expect(LibraryStore.handedOffFiles(token: token, folder: folder) == [doc])
+    #expect(LibraryStore.handedOffFiles(token: token, folder: folder).isEmpty)  // gone after the first read
+    #expect(LibraryStore.handedOffFiles(token: "../../etc/passwd", folder: folder).isEmpty)
+}

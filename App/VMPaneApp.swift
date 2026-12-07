@@ -71,7 +71,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let vm = items.first(where: { $0.name == "vm" })?.value.flatMap(UUID.init(uuidString:)),
                 let app = items.first(where: { $0.name == "app" })?.value, !app.isEmpty, app.count <= 1024
             else { continue }
-            Task { await library.openGuestApp(vm: vm, app: app) }
+            let files =
+                items.first(where: { $0.name == "files" })?.value.map {
+                    LibraryStore.handedOffFiles(
+                        token: $0, folder: AppStubWriter.handoffFolder(home: FileManager.default.homeDirectoryForCurrentUser))
+                } ?? []
+            Task { await library.openGuestApp(vm: vm, app: app, files: files) }
         }
         let urls = urls.filter { $0.scheme != "vmpane" }
         let installers = urls.filter { ["iso", "ipsw"].contains($0.pathExtension.lowercased()) }
