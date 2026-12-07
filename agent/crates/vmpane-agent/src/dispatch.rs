@@ -182,7 +182,9 @@ pub async fn handle(
             })?;
             // Checked here, relayed re-encoded: the helper is never handed what the host sent as it came.
             let params = match name {
-                method::WINDOWS_LIST => relay_params(&request.decode_params::<Empty>()?),
+                method::WINDOWS_LIST | method::APPS_LIST => {
+                    relay_params(&request.decode_params::<Empty>()?)
+                }
                 method::DISPLAY_SET => relay_params(&request.decode_params::<DisplaySetParams>()?),
                 method::SHELL_SEAMLESS => {
                     relay_params(&request.decode_params::<ShellSeamlessParams>()?)
@@ -194,7 +196,11 @@ pub async fn handle(
                 method::WINDOW_MOVE => relay_params(&request.decode_params::<WindowMoveParams>()?),
                 method::APPS_ICON => relay_params(&request.decode_params::<AppIconParams>()?),
                 method::APPS_LAUNCH => relay_params(&request.decode_params::<AppLaunchParams>()?),
-                _ => relay_params(&request.decode_params::<WindowIdParams>()?),
+                method::WINDOW_ACTIVATE | method::WINDOW_CLOSE => {
+                    relay_params(&request.decode_params::<WindowIdParams>()?)
+                }
+                // Every method of this arm is named above; a new one must be too.
+                _ => relay_params(&request.decode_params::<Empty>()?),
             };
             let (value, _) = link.call(name, params, |_| Vec::new()).await?;
             Ok(Reply {
