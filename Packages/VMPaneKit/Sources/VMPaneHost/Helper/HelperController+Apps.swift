@@ -80,8 +80,11 @@ extension HelperController {
         guard case .success(let value) = await appsRequest(ControlMethod.vmAppsList.rawValue, nil),
             case .success(let list) = RPCParams.decode(AgentAppsList.self, from: value)
         else { return }
-        let writer = AppStubWriter(
-            folder: AppStubWriter.folder(home: FileManager.default.homeDirectoryForCurrentUser, vmName: config.name), vmID: config.id)
+        // Tests and development point it elsewhere: never the person's ~/Applications from a test run.
+        let folder =
+            ProcessInfo.processInfo.environment["VMPANE_SEAMLESS_APPS_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? AppStubWriter.folder(home: FileManager.default.homeDirectoryForCurrentUser, vmName: config.name)
+        let writer = AppStubWriter(folder: folder, vmID: config.id)
         let have = writer.existing()
         for app in list.apps where have[app.id] == nil {
             var png: Data?
