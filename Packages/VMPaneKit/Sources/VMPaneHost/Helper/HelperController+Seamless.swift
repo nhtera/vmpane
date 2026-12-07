@@ -47,6 +47,7 @@ extension HelperController {
         var connected = await agentHub.status.peer?.hello.caps?.contains(AgentCap.windows) == true
         var listed = false
         var quietTicks = 0
+        var idle = SeamlessIdle(limit: .seconds(60 * (config.ui.fields.idleSuspendMinutes ?? 15)))
         let continuation = seamlessEvents.continuation
         let ticker = Task {
             while !Task.isCancelled {
@@ -77,6 +78,7 @@ extension HelperController {
             case .tick:
                 quietTicks += 1
                 if Self.seamlessTick * quietTicks >= Self.seamlessRelist { listed = false }
+                await seamlessIdleCheck(&idle, windows: connected ? model.shown.count : 0)
             }
             guard connected, !listed else { continue }
             if let display, shownDisplay == nil { shownDisplay = await seamlessPrepare(display) }
@@ -86,6 +88,29 @@ extension HelperController {
                 quietTicks = 0
                 await update(model, shownDisplay)
             }
+        }
+    }
+
+    /// Suspends the VM once nothing was shown or at work in it for the idle limit (`ui.idleSuspendMinutes`, 0: never):
+    /// never while the agent is away (a VM still starting) or anything uses the guest (an AI agent's request, a
+    /// command, a transfer, typing).
+    private func seamlessIdleCheck(_ idle: inout SeamlessIdle, windows: Int) async {
+        guard state == .running else {
+            idle.reset()
+            return
+        }
+        let lastChange = activity.recent.first { !Self.readOnlyMethods.contains($0.method) }
+        let recentlyActing = lastChange.map { Date().timeIntervalSince($0.when) < Double(idle.limit.components.seconds) } ?? false
+        let commands = await agentExecs.runsCommands
+        let agentGone = await agentHub.connection == nil
+        let busy =
+            recentlyActing || agentRequestsInFlight > 0 || dropTask != nil || inputsInFlight > 0 || signingIn || commands
+            || agentGone
+        guard idle.observe(windows: windows, busy: busy, at: .now) else { return }
+        let limit = idle.limit
+        Self.log.notice("seamless mode: no Windows app for \(limit, privacy: .public): suspending the VM")
+        if case .failure(let error) = await lifecycle(ControlMethod.vmSuspend.rawValue, nil) {
+            Self.log.error("idle suspend failed: \(error.message, privacy: .public)")
         }
     }
 
