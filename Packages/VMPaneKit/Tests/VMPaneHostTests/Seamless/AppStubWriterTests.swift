@@ -66,6 +66,7 @@ private func pngIcon() throws -> Data {
     let writer = AppStubWriter(folder: folder, vmID: UUID())
     try writer.write(id: "a", name: "A", png: nil)
     try writer.write(id: "b", name: "B", png: nil)
+    #expect(writer.apps().map(\.name) == ["A", "B"])
     writer.removeAll(except: ["b"])
     #expect(writer.existing().keys.sorted() == ["b"])
     let folderOfVM = AppStubWriter.folder(home: URL(fileURLWithPath: "/Users/t"), vmName: "Win/11")

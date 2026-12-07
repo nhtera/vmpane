@@ -143,6 +143,15 @@ public struct AppStubWriter: Sendable {
         }
     }
 
+    /// The Mac apps there, by name: (Windows app id, name), for menus.
+    public func apps() -> [(id: String, name: String)] {
+        existing().map { id, app in
+            let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
+            return (id, info?["CFBundleDisplayName"] as? String ?? app.deletingPathExtension().lastPathComponent)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
     /// Removes the stubs of apps the guest no longer has.
     public func removeAll(except ids: Set<String>) {
         for (id, app) in existing() where !ids.contains(id) { try? FileManager.default.removeItem(at: app) }

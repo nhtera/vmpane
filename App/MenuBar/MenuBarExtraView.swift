@@ -1,4 +1,5 @@
 import SwiftUI
+import VMPaneHost
 import VMPaneUI
 
 /// The menu bar extra: running VMs with their quick actions, and the way back to the library.
@@ -24,6 +25,7 @@ struct MenuBarExtraView: View {
                 }
             }
         }
+        WindowsAppsMenus(store: store)
         Divider()
         AgentKillSwitchMenu(killSwitch: killSwitch)
         Divider()
@@ -37,6 +39,27 @@ struct MenuBarExtraView: View {
 
     private func act(_ action: LibraryStore.Action, _ row: LibraryStore.Row) {
         Task { await store.perform(action, on: row.id) }
+    }
+}
+
+/// Seamless mode: each Windows VM's apps (the Mac apps VMPane made of them), opened in the VM, which starts or resumes
+/// first when it is not running.
+struct WindowsAppsMenus: View {
+    let store: LibraryStore
+
+    var body: some View {
+        ForEach(store.rows.filter { $0.os == .windows }) { row in
+            let apps = AppStubWriter(
+                folder: AppStubWriter.folder(home: FileManager.default.homeDirectoryForCurrentUser, vmName: row.name), vmID: row.id
+            ).apps()
+            if !apps.isEmpty {
+                Menu("\(row.name) Apps") {
+                    ForEach(apps, id: \.id) { app in
+                        Button(app.name) { Task { await store.openGuestApp(vm: row.id, app: app.id) } }
+                    }
+                }
+            }
+        }
     }
 }
 
