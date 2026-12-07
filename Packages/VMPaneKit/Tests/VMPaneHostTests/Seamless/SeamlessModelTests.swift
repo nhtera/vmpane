@@ -74,3 +74,8 @@ private func window(_ id: UInt64, _ rect: [Int32] = [10, 20, 300, 200], state: A
     #expect(model.apply(AgentWindowsChanged(seq: 3)) == .applied)
     #expect(model.covers.isEmpty)
 }
+
+@Test func anAppLaunchNeedsNoFiles() throws {
+    let launch = try JSONDecoder().decode(AgentAppLaunchParams.self, from: Data(#"{"id":"Microsoft.Paint_8wekyb3d8bbwe!App"}"#.utf8))
+    #expect(launch.files.isEmpty)
+}

@@ -305,4 +305,10 @@ public struct AgentAppLaunchParams: Codable, Equatable, Sendable {
         self.id = id
         self.files = files
     }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        files = try values.decodeIfPresent([String].self, forKey: .files) ?? []
+    }
 }
