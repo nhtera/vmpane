@@ -130,6 +130,10 @@ pub fn start(id: &str, files: &[String]) -> std::io::Result<()> {
     if files.is_empty() {
         return spawn("explorer.exe", &[format!(r"shell:AppsFolder\{id}")]);
     }
+    // Windows' own Open With first: the handler of each file's type that is this app (any kind of app).
+    if open_with(id, files).unwrap_or(false) {
+        return Ok(());
+    }
     match crate::apps::opener(id) {
         Opener::Packaged(aumid) => activate_for_files(aumid, files),
         Opener::KnownFolderExe { folder, rest } => {
@@ -144,6 +148,58 @@ pub fn start(id: &str, files: &[String]) -> std::io::Result<()> {
             Ok(())
         }
     }
+}
+
+/// Opens each file with the Open With handler of its type that is the app (matched by the name the Start menu
+/// shows); false when some file's type has no such handler (nothing was opened then).
+fn open_with(id: &str, files: &[String]) -> std::io::Result<bool> {
+    use windows::Win32::System::Com::IDataObject;
+    use windows::Win32::UI::Shell::{
+        ASSOC_FILTER_NONE, BHID_DataObject, IAssocHandler, SHAssocEnumHandlers,
+    };
+    with_com(|| {
+        // SAFETY: COM calls on interfaces owned here; the shell's strings are freed by `name`/`text`.
+        unsafe {
+            let app_name = name(&app_item(id)?, SIGDN_NORMALDISPLAY)?.to_lowercase();
+            let mut plan = Vec::new();
+            for file in files {
+                let ext = match file.rsplit_once('.') {
+                    Some((_, ext)) if !ext.contains('\\') => format!(".{ext}"),
+                    _ => return Ok(false),
+                };
+                let handlers = SHAssocEnumHandlers(&HSTRING::from(ext), ASSOC_FILTER_NONE)?;
+                let mut found: Option<IAssocHandler> = None;
+                loop {
+                    let mut batch: [Option<IAssocHandler>; 1] = [None];
+                    let mut fetched = 0u32;
+                    if handlers.Next(&mut batch, Some(&mut fetched)).is_err() || fetched == 0 {
+                        break;
+                    }
+                    let Some(handler) = batch[0].take() else {
+                        break;
+                    };
+                    let ui = handler.GetUIName()?;
+                    let ui_name = ui.to_string().unwrap_or_default().to_lowercase();
+                    CoTaskMemFree(Some(ui.0.cast()));
+                    if ui_name == app_name {
+                        found = Some(handler);
+                        break;
+                    }
+                }
+                let Some(handler) = found else {
+                    return Ok(false);
+                };
+                plan.push((handler, file));
+            }
+            for (handler, file) in plan {
+                let item: IShellItem =
+                    SHCreateItemFromParsingName(&HSTRING::from(file.as_str()), None)?;
+                let data: IDataObject = item.BindToHandler(None, &BHID_DataObject)?;
+                handler.Invoke(&data)?;
+            }
+            Ok(true)
+        }
+    })
 }
 
 /// Runs `program` with `args`, each quoted (they are paths or a shell: name, never with a quote of their own).
