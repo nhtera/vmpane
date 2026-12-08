@@ -357,6 +357,7 @@ extension HelperDelegate {
         Task { @MainActor in
             var shown = false
             for await state in controller.stateChanges {
+                await self.followSeamlessMode(controller, display: display, state: state)
                 switch state {
                 case .running, .paused:
                     if state == .running {
@@ -380,11 +381,7 @@ extension HelperDelegate {
         Task { @MainActor in
             for await _ in controller.displayRequests where !display.isSeamless { display.show() }
         }
-        // Seamless mode: a Windows VM set to it (ui.mode), or any QEMU VM under VMPANE_SEAMLESS=1 (development).
-        let development = ProcessInfo.processInfo.environment["VMPANE_SEAMLESS"] == "1"
-        if config.ui.fields.showMode == .seamless && config.os == .windows || development {
-            startSeamless(controller, display: display)
-        }
+        if Self.wantsSeamless(config) { startSeamless(controller, display: display) }
     }
 
     /// Integration-test hook: rewrites what the SPICE client has, as PNG, every 2 s for 2 minutes after a start.

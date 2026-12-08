@@ -106,6 +106,30 @@ time that happens, macOS asks whether "VMPane VM" may use the microphone; it can
 or one an agent uses, so the question may come while you are not looking at it. Until you allow it (System Settings ›
 Privacy & Security › Microphone), Windows records silence.
 
+## Seamless mode
+
+In seamless mode each Windows app shows in a Mac window of its own, next to your Mac apps, instead of the whole
+Windows desktop in one window. Turn it on in the VM's Settings › Display › **Windows apps** › **Show: Each app in a
+Mac window**; it takes effect when the VM next starts. VMPane then sizes Windows' display to your main screen at
+Retina pixels and hides the taskbar and the desktop: what you see of Windows is its app windows.
+
+- **Opening apps.** VMPane's menu bar menu lists each Windows VM's apps, and every app also gets a small Mac app in
+  **Applications › VMPane Apps › *VM name***, so Launchpad, Spotlight and the Dock find it. Opening one starts or
+  resumes the VM first when it is not running.
+- **Opening Mac files in a Windows app.** Drop files on a Windows app's icon, or use Finder's **Open With**: VMPane
+  copies them to **Desktop › VMPane Drops** in Windows and opens the copies with that app. Your Mac files are never
+  changed.
+- **Working with the windows.** Click, type and scroll as in any Mac window; drag a window by its title bar. ⌘W
+  closes the Windows window in front and ⌘Q quits its app; other ⌘ shortcuts go to Windows as Ctrl (as in the VM
+  window). Menus, dialogs and tooltips show as windows of their own.
+- **Typing with a Mac input method** (Vietnamese Telex, Pinyin, Japanese): each word goes to Windows once you commit
+  it; the text being composed is not shown in the Windows app before that.
+- **Idle suspend.** With no Windows app window open, the VM suspends after 15 minutes (Settings › Display ›
+  **Suspend when no app is open**: 5 to 60 minutes, or never). Opening an app resumes it in a few seconds.
+
+Seamless mode shows Windows apps on the main display only, and a Windows app's minimize button hides its window
+without a Dock icon. Turning seamless mode off takes effect when the VM next starts, with its desktop window back.
+
 ## Limits
 
 - No 3D acceleration (the display is a 2D virtio GPU).

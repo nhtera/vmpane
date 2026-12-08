@@ -172,6 +172,7 @@ public struct SettingsSheet: View {
                 }
             }
         }
+        if model.draft.os == .windows, model.draft.backend == .qemu { seamlessSection }
     }
 
     @ViewBuilder private var sharingSection: some View {
@@ -234,7 +235,7 @@ public struct SettingsSheet: View {
     }
 
     /// A setting with its badge (and, after Apply, what happened to it).
-    private func row(_ path: String, @ViewBuilder _ content: () -> some View) -> some View {
+    func row(_ path: String, @ViewBuilder _ content: () -> some View) -> some View {
         HStack {
             content()
             Spacer(minLength: 8)

@@ -45,29 +45,11 @@ scenario_run() {
     it_wait_for 180 it_agent_connected || it_fail "the agent did not connect within 180 s" || return 1
 
     # Sign the install's user in automatically (a fresh password), swap in the agent under test, restart.
-    cat >"$work/signin.ps1" <<'EOF'
-$ErrorActionPreference = 'Stop'
-$user = Get-LocalUser | Where-Object { $_.Enabled -and $_.Name -notin 'Administrator', 'DefaultAccount', 'Guest', 'WDAGUtilityAccount' } | Select-Object -First 1
-$password = 'Vp-' + [guid]::NewGuid().ToString('N')
-$user | Set-LocalUser -Password (ConvertTo-SecureString $password -AsPlainText -Force)
-$key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
-Set-ItemProperty $key AutoAdminLogon '1'
-Set-ItemProperty $key DefaultUserName $user.Name
-Set-ItemProperty $key DefaultPassword $password
-$new = 'C:\Windows\Temp\vmpane-agent.new.exe'
-if (Test-Path $new) {
-    # A running program can be renamed, not overwritten; the service starts the new one after the restart.
-    $exe = 'C:\Program Files\VMPane\Agent\vmpane-agent.exe'
-    Move-Item $exe 'C:\Windows\Temp\vmpane-agent.old.exe' -Force
-    Move-Item $new $exe
-}
-shutdown.exe /r /t 3
-EOF
     if [[ -n ${VMPANE_ITEST_WINDOWS_AGENT:-} ]]; then
         it_push "$VMPANE_ITEST_WINDOWS_AGENT" 'C:\Windows\Temp\vmpane-agent.new.exe' || it_fail "pushing the agent failed" || return 1
         echo "clipboard-windows: testing the agent $VMPANE_ITEST_WINDOWS_AGENT"
     fi
-    it_push "$work/signin.ps1" 'C:\Windows\Temp\signin.ps1' || it_fail "push failed" || return 1
+    it_push "$VMPANE_ROOT/itest/lib/windows-signin.ps1" 'C:\Windows\Temp\signin.ps1' || it_fail "push failed" || return 1
     it_agent_exec 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Temp\signin.ps1' >/dev/null ||
         it_fail "turning on automatic sign-in failed" || return 1
     it_wait_for 60 bash -c "! /usr/bin/python3 '$VMPANE_ROOT/itest/lib/rpc.py' '$socket' agent.status | jq -e .connected >/dev/null" ||

@@ -79,3 +79,14 @@ private func window(_ id: UInt64, _ rect: [Int32] = [10, 20, 300, 200], state: A
     let launch = try JSONDecoder().decode(AgentAppLaunchParams.self, from: Data(#"{"id":"Microsoft.Paint_8wekyb3d8bbwe!App"}"#.utf8))
     #expect(launch.files.isEmpty)
 }
+
+/// A guest window's title becomes a Mac window's title: what the guest sends is cleaned (no control or bidirectional
+/// formatting characters) and capped, whatever the agent did.
+@Test func aGuestWindowTitleIsCleanedAndCapped() throws {
+    let long = String(repeating: "a", count: 1000)
+    let json = #"{"id": 1, "rect": [0, 0, 10, 10], "title": "evil‮txt.exe\n\u0007\#(long)"}"#
+    let decoded = try JSONDecoder().decode(AgentGuestWindow.self, from: Data(json.utf8))
+    #expect(decoded.title.hasPrefix("eviltxt.exe aaa"))
+    #expect(decoded.title.count == AgentLimits.windowMaxTitle)
+    #expect(!decoded.title.unicodeScalars.contains { $0.value == 0x202E || $0.value == 7 || $0 == "\n" })
+}

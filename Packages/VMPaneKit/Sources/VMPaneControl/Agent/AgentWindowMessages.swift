@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import VMPaneCore
 
 /// Seamless mode's methods (Windows guests).
 extension AgentMethod {
@@ -117,7 +118,8 @@ public struct AgentGuestWindow: Codable, Equatable, Sendable {
         id = try values.decode(UInt64.self, forKey: .id)
         pid = try values.decodeIfPresent(UInt32.self, forKey: .pid) ?? 0
         app = try values.decodeIfPresent(String.self, forKey: .app) ?? ""
-        title = try values.decodeIfPresent(String.self, forKey: .title) ?? ""
+        // Shown as a Mac window's title (Window menu, Mission Control, VoiceOver): untrusted, so cleaned and capped.
+        title = GuestText.clean(try values.decodeIfPresent(String.self, forKey: .title) ?? "", maxLength: AgentLimits.windowMaxTitle)
         `class` = try values.decodeIfPresent(String.self, forKey: .class) ?? ""
         rect = try values.decode([Int32].self, forKey: .rect)
         kind = try values.decodeIfPresent(Kind.self, forKey: .kind) ?? .normal

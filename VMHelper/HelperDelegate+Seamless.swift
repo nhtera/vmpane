@@ -1,5 +1,6 @@
 import AppKit
 import VMPaneControl
+import VMPaneCore
 import VMPaneHost
 import VMPaneQEMU
 import VMPaneSpice
@@ -11,6 +12,26 @@ import os
 private let seamlessLog = Logger(subsystem: "app.vmpane.mac.vm", category: "seamless")
 
 extension HelperDelegate {
+    /// A Windows VM set to seamless mode (`ui.mode`), or any QEMU VM under VMPANE_SEAMLESS=1 (development).
+    static func wantsSeamless(_ config: VMConfigV1) -> Bool {
+        ProcessInfo.processInfo.environment["VMPANE_SEAMLESS"] == "1"
+            || config.ui.fields.showMode == .seamless && config.os == .windows
+    }
+
+    /// Follows a mode changed in Settings after this helper started. Seamless mode turned on starts with the VM's
+    /// next run (its display size and GPU apply from the start after). Turned off, this helper cannot show the desktop
+    /// again: it quits once the VM is down, and the next start gets a helper that does.
+    @MainActor func followSeamlessMode(_ controller: HelperController, display: SpiceDisplay, state: VMRunState) async {
+        switch state {
+        case .running where !display.isSeamless:
+            if Self.wantsSeamless(await controller.currentConfig) { startSeamless(controller, display: display) }
+        case .stopped where display.isSeamless:
+            if !Self.wantsSeamless(await controller.currentConfig) { Task { await controller.shutdown() } }
+        default:
+            break
+        }
+    }
+
     @MainActor func startSeamless(_ controller: HelperController, display: SpiceDisplay) {
         guard let screen = NSScreen.main else { return }
         let scale = screen.backingScaleFactor
