@@ -85,7 +85,8 @@ extension HelperController {
                     socket: prepared.runFiles.childDirectory.appendingPathComponent("agent.sock"), hub: agentHub,
                     hostVersion: VMPane.version)
                 agentLink = link
-                Task { await link.start() }
+                let carriesOn = guestCarriesOn
+                Task { await link.start(guestCarriesOn: carriesOn) }
             }
             if previous == .paused {
                 let hub = agentHub

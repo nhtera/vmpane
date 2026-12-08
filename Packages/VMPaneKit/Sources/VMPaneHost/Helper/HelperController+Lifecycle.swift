@@ -208,6 +208,7 @@ extension HelperController {
             try await backend.start(StartOptions(headless: headless, config: config))
         }
         runningConfig = config
+        guestCarriesOn = resumed
         transition(.started)
         installDidStart(backend)
         if resumed { await clearSavedState() }  // the running VM has moved on from it

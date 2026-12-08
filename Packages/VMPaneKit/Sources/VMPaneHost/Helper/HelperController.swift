@@ -34,6 +34,8 @@ public actor HelperController {
     let agentHub = AgentHub(hostVersion: VMPane.version)
     let agentExecs = AgentExecs()
     var agentLink: UDSAgentLink?
+    /// The running guest carried on from saved memory: its agent keeps the session of the connection before.
+    var guestCarriesOn = false
     var agentTasks: [Task<Void, Never>] = []
     /// Clipboard sharing through the guest agent (`HelperController+Clipboard`), and the Mac's pasteboard the
     /// helper app provides for it.
