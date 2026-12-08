@@ -127,8 +127,11 @@ Retina pixels and hides the taskbar and the desktop: what you see of Windows is 
 - **Idle suspend.** With no Windows app window open, the VM suspends after 15 minutes (Settings › Display ›
   **Suspend when no app is open**: 5 to 60 minutes, or never). Opening an app resumes it in a few seconds.
 
-Seamless mode shows Windows apps on the main display only, and a Windows app's minimize button hides its window
-without a Dock icon. Turning seamless mode off takes effect when the VM next starts, with its desktop window back.
+Windows itself has one display, sized to your main screen, where Windows apps open. You can drag an app's window by
+its title bar to another Mac display and it stays there, but Windows still keeps that window on its one display. If
+another Windows window overlaps it there, part of the moved window can show the wrong picture until you click it.
+Unplugging that display brings the window back. A Windows app's minimize button hides its window without a Dock
+icon. Turning seamless mode off takes effect when the VM next starts, with its desktop window back.
 
 ## Limits
 

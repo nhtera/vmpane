@@ -50,13 +50,14 @@ public struct SeamlessGeometry: Equatable, Sendable {
             height: frame.height / scale)
     }
 
-    /// Drawable pixels per guest pixel (CocoaSpice's `viewportScale`).
-    public var viewportScale: CGFloat { pointsPerPixel * backingScale }
+    /// Drawable pixels per guest pixel (CocoaSpice's `viewportScale`) in a window on a screen of backing scale
+    /// `backing` (the guest's screen's when nil): a window moved to another display draws at that display's pixels.
+    public func viewportScale(backing: CGFloat? = nil) -> CGFloat { pointsPerPixel * (backing ?? backingScale) }
 
     /// CocoaSpice's `viewportOrigin` for a view showing the guest rectangle `rect`: the offset that puts the
     /// rectangle's top-left corner at the view's top-left corner.
-    public func viewportOrigin(for rect: CGRect) -> CGPoint {
-        let drawn = viewportScale
+    public func viewportOrigin(for rect: CGRect, backing: CGFloat? = nil) -> CGPoint {
+        let drawn = viewportScale(backing: backing)
         return CGPoint(
             x: drawn * (guestSize.width / 2 - rect.minX - rect.width / 2),
             y: drawn * (guestSize.height / 2 - rect.minY - rect.height / 2))
@@ -67,5 +68,18 @@ public struct SeamlessGeometry: Equatable, Sendable {
         let scale = pointsPerPixel
         guard scale > 0 else { return rect.origin }
         return CGPoint(x: rect.minX + point.x / scale, y: rect.minY + (height - point.y) / scale)
+    }
+
+    /// Where the Mac window of a guest window at `rect` goes once a move left it at `frame`. On the guest's screen the
+    /// guest window follows it (`guestRect(for:)`, offset nil). Dropped mostly on another Mac display it stays there,
+    /// shown away from where the guest has it: the offset (Mac points) from `windowFrame(for:)` keeps it there while
+    /// the guest window changes. Windows' one display covers only the guest's screen.
+    public func placement(of frame: CGRect, showing rect: CGRect) -> (guest: CGRect?, offset: CGPoint?) {
+        let onScreen = frame.intersection(screen)
+        if !onScreen.isNull, onScreen.width * onScreen.height * 2 >= frame.width * frame.height {
+            return (guestRect(for: frame).integral, nil)
+        }
+        let home = windowFrame(for: rect)
+        return (nil, CGPoint(x: frame.minX - home.minX, y: frame.minY - home.minY))
     }
 }

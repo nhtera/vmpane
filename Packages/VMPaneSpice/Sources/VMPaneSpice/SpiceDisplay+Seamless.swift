@@ -58,6 +58,8 @@ public final class SeamlessCrops {
         let view: SpiceView
         let renderer: CSMetalRenderer
         var shown: SeamlessWindow
+        /// Moved to another Mac display: how far (Mac points) from where the guest has it (`SeamlessGeometry.placement`).
+        var offset: CGPoint?
     }
 
     private unowned let owner: SpiceDisplay
@@ -91,6 +93,22 @@ public final class SeamlessCrops {
 
     init(owner: SpiceDisplay) {
         self.owner = owner
+        // A display unplugged: windows moved there come back to where the guest has them.
+        observers.append(
+            NotificationCenter.default.addObserver(
+                forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.bringBackStranded() }
+            })
+    }
+
+    private func bringBackStranded() {
+        let screens = NSScreen.screens.map(\.frame)
+        for (id, var crop) in crops where crop.offset != nil && !screens.contains(where: { $0.intersects(crop.window.frame) }) {
+            crop.offset = nil
+            crops[id] = crop
+            place(crop)
+        }
     }
 
     /// The SPICE display (re)appeared: every window draws from it.
@@ -220,8 +238,11 @@ public final class SeamlessCrops {
         if shown.kind != .popup {
             view.isTitleBar = { [weak self] point in await self?.isTitleBar?(id, point) ?? false }
             view.windowMoved = { [weak self, weak window] in
-                guard let self, let window, let geometry = self.geometry else { return }
-                self.onMove?(id, geometry.guestRect(for: window.frame).integral)
+                guard let self, let window, let geometry = self.geometry, var crop = self.crops[id] else { return }
+                let placed = geometry.placement(of: window.frame, showing: crop.shown.rect)
+                crop.offset = placed.offset
+                self.crops[id] = crop
+                if let guest = placed.guest { self.onMove?(id, guest) } else { self.place(crop) }
             }
         }
         view.windowShortcut = { [weak self] key in
@@ -249,6 +270,14 @@ public final class SeamlessCrops {
                     self?.focusMoved()
                 }
             })
+        // Moved to a display of another backing scale: drawn at its pixels.
+        observers.append(
+            center.addObserver(forName: NSWindow.didChangeBackingPropertiesNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let crop = self.crops[id] else { return }
+                    self.place(crop)
+                }
+            })
     }
 
     /// Tells whether a guest window is key, once the key window settled (moving between two guest windows is no
@@ -265,17 +294,20 @@ public final class SeamlessCrops {
         }
     }
 
-    /// Puts the window where the guest has it, its renderer on its part of the display.
+    /// Puts the window where the guest has it (or as far from there as it was moved to another display), its renderer
+    /// on its part of the display.
     private func place(_ crop: Crop) {
         guard let geometry else { return }
         let rect = crop.shown.rect
         crop.window.title = crop.shown.title
-        crop.window.setFrame(geometry.windowFrame(for: rect), display: false)
+        let offset = crop.offset ?? .zero
+        crop.window.setFrame(geometry.windowFrame(for: rect).offsetBy(dx: offset.x, dy: offset.y), display: false)
         // The renderer learns the drawable's size from this callback only; it read the size before the view was in a
         // window (no backing scale yet).
         crop.renderer.mtkView(crop.view, drawableSizeWillChange: crop.view.drawableSize)
-        crop.renderer.viewportScale = geometry.viewportScale
-        crop.renderer.viewportOrigin = geometry.viewportOrigin(for: rect)
+        let backing = crop.window.backingScaleFactor
+        crop.renderer.viewportScale = geometry.viewportScale(backing: backing)
+        crop.renderer.viewportOrigin = geometry.viewportOrigin(for: rect, backing: backing)
     }
 
     /// Stacks the windows as the guest does: each below the one above it in the guest; new and raised ones come to the
