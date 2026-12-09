@@ -69,6 +69,31 @@ private func pngIcon() throws -> Data {
     #expect(writer.apps().map(\.name) == ["A", "B"])
     writer.removeAll(except: ["b"])
     #expect(writer.existing().keys.sorted() == ["b"])
-    let folderOfVM = AppStubWriter.folder(home: URL(fileURLWithPath: "/Users/t"), vmName: "Win/11")
+    let folderOfVM = AppStubWriter.folder(home: URL(fileURLWithPath: "/Users/t"), vmName: "Win/11", vmID: UUID())
     #expect(folderOfVM.path == "/Users/t/Applications/VMPane Apps/Win11")
+}
+
+/// Two VMs with the same name: the second gets a folder named with its short id, keeps it, and neither lists or
+/// removes the other's stubs.
+@Test func twoVMsOfOneNameKeepTheirStubsApart() throws {
+    let home = try tempFolder()
+    defer { try? FileManager.default.removeItem(at: home) }
+    let (first, second) = (UUID(), UUID())
+    let firstFolder = AppStubWriter.folder(home: home, vmName: "Windows 11", vmID: first)
+    #expect(firstFolder.lastPathComponent == "Windows 11")
+    try AppStubWriter(folder: firstFolder, vmID: first).write(id: "Notepad", name: "Notepad", png: nil)
+
+    let secondFolder = AppStubWriter.folder(home: home, vmName: "Windows 11", vmID: second)
+    #expect(secondFolder.lastPathComponent == "Windows 11 (\(second.uuidString.prefix(8).lowercased()))")
+    let secondWriter = AppStubWriter(folder: secondFolder, vmID: second)
+    try secondWriter.write(id: "Paint", name: "Paint", png: nil)
+    #expect(AppStubWriter.folder(home: home, vmName: "Windows 11", vmID: first) == firstFolder)
+    #expect(AppStubWriter.folder(home: home, vmName: "Windows 11", vmID: second) == secondFolder)
+
+    // A stub of the other VM in this VM's folder is neither listed nor removed.
+    let stray = AppStubWriter(folder: secondFolder, vmID: first)
+    try stray.write(id: "Notepad", name: "Notepad", png: nil)
+    secondWriter.removeAll(except: [])
+    #expect(secondWriter.existing().isEmpty)
+    #expect(stray.existing().keys.sorted() == ["Notepad"])
 }

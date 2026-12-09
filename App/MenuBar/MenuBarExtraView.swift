@@ -49,9 +49,8 @@ struct WindowsAppsMenus: View {
 
     var body: some View {
         ForEach(store.rows.filter { $0.os == .windows }) { row in
-            let apps = AppStubWriter(
-                folder: AppStubWriter.folder(home: FileManager.default.homeDirectoryForCurrentUser, vmName: row.name), vmID: row.id
-            ).apps()
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            let apps = AppStubWriter(folder: AppStubWriter.folder(home: home, vmName: row.name, vmID: row.id), vmID: row.id).apps()
             if !apps.isEmpty {
                 Menu("\(row.name) Apps") {
                     ForEach(apps, id: \.id) { app in

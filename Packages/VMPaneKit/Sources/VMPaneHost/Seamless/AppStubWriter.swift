@@ -20,10 +20,27 @@ public struct AppStubWriter: Sendable {
         self.vmID = vmID
     }
 
-    /// The folder for a VM's stubs.
-    public static func folder(home: URL, vmName: String) -> URL {
-        home.appendingPathComponent("Applications/VMPane Apps", isDirectory: true)
-            .appendingPathComponent(fileName(vmName, fallback: "Windows"), isDirectory: true)
+    /// Info.plist key holding the VM's id (stubs of two VMs never mix).
+    static let vmIDKey = "VMPaneVM"
+
+    /// The folder for a VM's stubs: named after the VM, or after the VM and its short id when another VM of that
+    /// name has the folder (two VMs named alike keep apart). Once a VM has the second kind, it keeps it.
+    public static func folder(home: URL, vmName: String, vmID: UUID) -> URL {
+        let parent = home.appendingPathComponent("Applications/VMPane Apps", isDirectory: true)
+        let name = fileName(vmName, fallback: "Windows")
+        let plain = parent.appendingPathComponent(name, isDirectory: true)
+        let own = parent.appendingPathComponent("\(name) (\(vmID.uuidString.prefix(8).lowercased()))", isDirectory: true)
+        if FileManager.default.fileExists(atPath: own.path) { return own }
+        return owners(of: plain).contains { $0 != vmID.uuidString } ? own : plain
+    }
+
+    /// The VMs whose stubs `folder` holds.
+    private static func owners(of folder: URL) -> Set<String> {
+        let apps = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return Set(
+            apps.filter { $0.pathExtension == "app" }.compactMap {
+                NSDictionary(contentsOf: $0.appendingPathComponent("Contents/Info.plist"))?[vmIDKey] as? String
+            })
     }
 
     /// A name made safe as one path component: no slashes, colons or control characters, no leading dot, at most 80
@@ -47,13 +64,17 @@ public struct AppStubWriter: Sendable {
         return parts.url
     }
 
-    /// The stubs there now, by Windows app id.
+    /// This VM's stubs there now, by Windows app id.
     public func existing() -> [String: URL] {
         let apps = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         var found: [String: URL] = [:]
         for app in apps where app.pathExtension == "app" {
             let plist = app.appendingPathComponent("Contents/Info.plist")
-            if let info = NSDictionary(contentsOf: plist), let id = info[Self.appIDKey] as? String { found[id] = app }
+            if let info = NSDictionary(contentsOf: plist), let id = info[Self.appIDKey] as? String,
+                info[Self.vmIDKey] as? String == vmID.uuidString
+            {
+                found[id] = app
+            }
         }
         return found
     }
@@ -113,7 +134,7 @@ public struct AppStubWriter: Sendable {
         info["CFBundleName"] = String(bundleName.prefix(15))
         info["CFBundleDisplayName"] = bundleName
         info[Self.appIDKey] = id
-        info["VMPaneVM"] = vmID.uuidString
+        info[Self.vmIDKey] = vmID.uuidString
         // Any file: Finder lists the app under Open With (never as the default).
         info["CFBundleDocumentTypes"] = [
             [

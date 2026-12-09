@@ -112,7 +112,7 @@ extension HelperController {
         // Tests and development point it elsewhere: never the person's ~/Applications from a test run.
         let folder =
             ProcessInfo.processInfo.environment["VMPANE_SEAMLESS_APPS_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? AppStubWriter.folder(home: FileManager.default.homeDirectoryForCurrentUser, vmName: config.name)
+            ?? AppStubWriter.folder(home: FileManager.default.homeDirectoryForCurrentUser, vmName: config.name, vmID: config.id)
         let writer = AppStubWriter(folder: folder, vmID: config.id)
         let have = writer.existing()
         for app in list.apps where have[app.id] == nil {
