@@ -21,6 +21,13 @@ private struct Label {
     }
 }
 
+/// Vision's text reading blocks its thread until done, and waits on work of its own: on Swift's cooperative pool (a
+/// test's thread) a few readings at once can take every thread of a small machine (CI runners have three) and wait
+/// for each other forever. The helper reads off the pool (`Blocking.run`); so do the tests.
+private func read(_ image: CGImage, region: CGRect? = nil) async throws -> [ScreenText.Line] {
+    try await Blocking.run { try ScreenText.recognize(image, region: region) }
+}
+
 /// A 2560×1600 screen with UI-sized words at known places.
 private func screen(_ words: [Label]) -> CGImage? {
     let width = 2560, height = 1600
@@ -50,9 +57,9 @@ private let labels: [Label] = [
     Label("Cancel", 2350, 1500, 24),
 ]
 
-@Test func textIsFoundWhereItIsDrawn() throws {
+@Test func textIsFoundWhereItIsDrawn() async throws {
     let image = try #require(screen(labels))
-    let lines = try ScreenText.recognize(image)
+    let lines = try await read(image)
     for label in labels {
         let (word, point, size) = (label.text, label.point, label.size)
         let line = lines.first { $0.text == word }
@@ -63,18 +70,20 @@ private let labels: [Label] = [
     }
 }
 
-@Test func aRegionReadsOnlyThere() throws {
+@Test func aRegionReadsOnlyThere() async throws {
     let image = try #require(screen(labels))
-    let lines = try ScreenText.recognize(image, region: CGRect(x: 2100, y: 1400, width: 400, height: 150))
+    let lines = try await read(image, region: CGRect(x: 2100, y: 1400, width: 400, height: 150))
     #expect(lines.map(\.text) == ["Save", "Cancel"] || lines.map(\.text) == ["Save Cancel"], "\(lines.map(\.text))")
     #expect(lines.allSatisfy { $0.rect.minX >= 2100 && $0.rect.minY >= 1400 }, "boxes in the whole screen's pixels")
 }
 
-@Test func aWholeScreenReadsInHalfASecond() throws {
+@Test func aWholeScreenReadsInHalfASecond() async throws {
     let image = try #require(screen(labels))
-    _ = try ScreenText.recognize(image)  // Vision loads its models on first use
-    let clock = ContinuousClock()
-    let fastest = try (0..<3).map { _ in try clock.measure { _ = try ScreenText.recognize(image) } }.min() ?? .seconds(9)
+    let fastest = try await Blocking.run {
+        _ = try ScreenText.recognize(image)  // Vision loads its models on first use
+        let clock = ContinuousClock()
+        return try (0..<3).map { _ in try clock.measure { _ = try ScreenText.recognize(image) } }.min() ?? .seconds(9)
+    }
     // Phase 02's target: 2560×1600, `.accurate`, in 500 ms (Vision runs the same in debug builds).
     #expect(fastest < .milliseconds(500), "\(fastest)")
 }
@@ -86,7 +95,7 @@ private func fixture(_ name: String) throws -> CGImage {
     return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
 }
 
-@Test func aDenseConsoleIsReadToItsLastLine() throws {
+@Test func aDenseConsoleIsReadToItsLastLine() async throws {
     // 2144×1344 Ubuntu consoles, 16-pixel text: `.accurate` alone read 25 lines and missed the last one; the second
     // capture's last line, read by `.fast` alone, was "UMPANF DCR-CHFCK 4071"; the third's, by accurate quarters at
     // their size, "NF DCR CHFCK 4071". Accurate splits a line where its
@@ -98,7 +107,7 @@ private func fixture(_ name: String) throws -> CGImage {
         Reached target cloud-init.target Cloud-init target.
         """
     for name in ["linux-console.png", "linux-console-2.png", "linux-console-3.png"] {
-        let lines = try ScreenText.recognize(try fixture(name))
+        let lines = try await read(try fixture(name))
         #expect(lines.contains { $0.text.contains("OCR CHECK 4271") }, "\(name): the line typed last, at the bottom edge")
         let (share, missing) = recall(lines, shown)
         #expect(share >= 0.95, "\(name): \(Int(share * 100)) %; missing \(missing)")
@@ -119,7 +128,7 @@ private func recall(_ lines: [ScreenText.Line], _ expected: String) -> (Double, 
     return (Double(wanted.count - missing.count) / Double(wanted.count), missing)
 }
 
-@Test func windowsSettingsWordsAreFound() throws {
+@Test func windowsSettingsWordsAreFound() async throws {
     // Windows 11 Settings at 1280×800 over the desktop (the screen-read itest's capture). Every fully visible word.
     let visible = """
         Settings Find a setting vmpane Local Account Home System Bluetooth & devices Network & internet Personalization
@@ -128,7 +137,7 @@ private func recall(_ lines: [ScreenText.Line], _ expected: String) -> (Double, 
         can personalize your PC. Activate now It's all here with Microsoft account Sign in to connect your favorite
         Microsoft apps to your device. Sign in 82°F Partly cloudy Search 5:29 PM 10/21/2026
         """
-    let (share, missing) = recall(try ScreenText.recognize(try fixture("windows-settings.png")), visible)
+    let (share, missing) = recall(try await read(try fixture("windows-settings.png")), visible)
     #expect(share >= 0.95, "\(Int(share * 100)) %; missing \(missing)")
 }
 
@@ -152,7 +161,7 @@ private func recall(_ lines: [ScreenText.Line], _ expected: String) -> (Double, 
     #expect(joined.first?.rect == CGRect(x: -2, y: 1330, width: 138, height: 14))
 }
 
-@Test func macOSFinderWordsAreFound() throws {
+@Test func macOSFinderWordsAreFound() async throws {
     // macOS 15 Finder at 2048×1280 with the agent's Accessibility prompt (the screen-read-macos itest's capture).
     let visible = """
         Finder File Edit View Go Window Help Wed 21 Oct 12:07 vmpane Favorites Recents Applications Desktop Documents
@@ -160,7 +169,7 @@ private func recall(_ lines: [ScreenText.Line], _ expected: String) -> (Double, 
         vmpane-agent would like to control this computer using accessibility features. Grant access to this application
         in Privacy & Security settings, located in System Settings. Open System Settings Deny Public Pictures
         """
-    let (share, missing) = recall(try ScreenText.recognize(try fixture("macos-finder.png")), visible)
+    let (share, missing) = recall(try await read(try fixture("macos-finder.png")), visible)
     #expect(share >= 0.95, "\(Int(share * 100)) %; missing \(missing)")
 }
 
