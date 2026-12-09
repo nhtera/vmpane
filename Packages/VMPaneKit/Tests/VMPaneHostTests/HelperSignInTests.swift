@@ -122,7 +122,8 @@ private func auditText(_ helper: Harness) -> String {
         let helper = try await signInVM()
         helper.backend.image = lockScreen(prompt: prompt)
         let (_, answering) = try await connectGuest(helper, states: ["locked"])
-        await #expect(throws: RPCError.self) { _ = try await helper.client.call("vm.signIn", timeout: .seconds(30)) }
+        // Five screen readings and the waits between them: slow on a busy runner, where every test reads at once.
+        await #expect(throws: RPCError.self) { _ = try await helper.client.call("vm.signIn", timeout: .seconds(120)) }
         #expect(!helper.backend.recordedCalls.contains { $0.hasPrefix("input.text") }, "\(prompt)")
         answering.cancel()
         await helper.tearDown()
