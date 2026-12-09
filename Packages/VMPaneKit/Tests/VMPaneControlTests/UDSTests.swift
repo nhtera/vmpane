@@ -80,14 +80,26 @@ private func rawConnect(_ path: String) throws -> Int32 {
     return fd
 }
 
-private func readLine(_ fd: Int32) -> String {
-    var data = Data()
-    var byte: UInt8 = 0
-    while read(fd, &byte, 1) == 1 {
-        if byte == 0x0A { break }
-        data.append(byte)
+/// A line from the server, read off Swift's cooperative pool: a blocking read there could hold the thread the server
+/// needs to answer (CI runners have few).
+private func readLine(_ fd: Int32) async -> String {
+    await Blocking.run {
+        var data = Data()
+        var byte: UInt8 = 0
+        while read(fd, &byte, 1) == 1 {
+            if byte == 0x0A { break }
+            data.append(byte)
+        }
+        return String(bytes: data, encoding: .utf8) ?? ""
     }
-    return String(bytes: data, encoding: .utf8) ?? ""
+}
+
+/// Whether the server closed the connection (a read finds its end), read off the cooperative pool.
+private func readsEnd(_ fd: Int32) async -> Bool {
+    await Blocking.run {
+        var byte: UInt8 = 0
+        return read(fd, &byte, 1) == 0
+    }
 }
 
 @Test func malformedLinesGetErrorResponses() async throws {
@@ -99,11 +111,11 @@ private func readLine(_ fd: Int32) -> String {
         let fd = try rawConnect(socket.path)
         defer { close(fd) }
         try UnixSocket.writeAll(fd, Data("{not json\n".utf8))
-        #expect(readLine(fd).contains(#""code":-32700"#))
+        #expect(await readLine(fd).contains(#""code":-32700"#))
         try UnixSocket.writeAll(fd, Data(#"[{"jsonrpc":"2.0","id":1,"method":"echo"}]"#.utf8 + [0x0A]))
-        #expect(readLine(fd).contains(#""code":-32600"#))
+        #expect(await readLine(fd).contains(#""code":-32600"#))
         try UnixSocket.writeAll(fd, Data(#"{"jsonrpc":"2.0","id":9,"method":"echo","params":[1]}"#.utf8 + [0x0A]))
-        #expect(readLine(fd) == #"{"id":9,"jsonrpc":"2.0","result":[1]}"#)
+        #expect(await readLine(fd) == #"{"id":9,"jsonrpc":"2.0","result":[1]}"#)
     }
 }
 
@@ -116,9 +128,8 @@ private func readLine(_ fd: Int32) -> String {
         let fd = try rawConnect(socket.path)
         defer { close(fd) }
         try? UnixSocket.writeAll(fd, Data(repeating: 0x20, count: RPCCodec.maxLineBytes + 10))
-        #expect(readLine(fd).contains(#""code":-32600"#))
-        var byte: UInt8 = 0
-        #expect(read(fd, &byte, 1) == 0)  // closed by the server
+        #expect(await readLine(fd).contains(#""code":-32600"#))
+        #expect(await readsEnd(fd))  // closed by the server
     }
 }
 
@@ -215,9 +226,8 @@ private final class TokenBox: @unchecked Sendable {
             defer { close(fd) }
             try UnixSocket.writeAll(fd, Data(#"{"jsonrpc":"2.0","id":1,"method":"\#(method)","params":{"k":1}}"#.utf8 + [0x0A]))
             shutdown(fd, SHUT_WR)
-            #expect(readLine(fd).contains(#""id":1"#), "\(method): no response after half-close")
-            var byte: UInt8 = 0
-            #expect(read(fd, &byte, 1) == 0)  // then the server closes
+            #expect(await readLine(fd).contains(#""id":1"#), "\(method): no response after half-close")
+            #expect(await readsEnd(fd))  // then the server closes
         }
     }
 }
@@ -246,7 +256,7 @@ private final class TokenBox: @unchecked Sendable {
         let fd = try rawConnect(socket.path)
         defer { close(fd) }
         try UnixSocket.writeAll(fd, Data(#"{"jsonrpc":"2.0","id":null,"method":"echo"}"#.utf8 + [0x0A]))
-        let line = readLine(fd)
+        let line = await readLine(fd)
         #expect(line.contains(#""code":-32600"#) && line.contains(#""id":null"#))
     }
 }
