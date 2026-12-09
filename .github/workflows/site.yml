@@ -125,7 +125,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site-output
-          path: website/.cloudflare/output/v0
+          path: website/.cloudflare/output/v1
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -174,7 +174,7 @@ jobs:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: site-output
-          path: out/.cloudflare/output/v0
+          path: out/.cloudflare/output/v1
       - name: Deploy
         working-directory: out
         run: ../website/deploy/node_modules/.bin/cf deploy --prebuilt --mode production --message "${GITHUB_SHA::12}"
@@ -189,4 +189,4 @@ jobs:
         env:
           SMOKE_URL: ${{ vars.SITE_LIVE == '1' && 'https://vmpane.erai.dev' || vars.SITE_WORKERS_URL }}
           SITE_LIVE: ${{ vars.SITE_LIVE }}
-          BUILD_ASSETS: out/.cloudflare/output/v0/workers/default/assets
+          BUILD_ASSETS: out/.cloudflare/output/v1/workers/default/assets

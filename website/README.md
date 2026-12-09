@@ -17,7 +17,7 @@ and Swift build (see Isolation).
 cd website
 npm ci --ignore-scripts
 npm run dev           # http://localhost:3100
-npm run build:site    # sync + cf build + finalize; output in .cloudflare/output/v0/
+npm run build:site    # sync + cf build + finalize; output in .cloudflare/output/v1/
 npm run preview       # the built site, served by the Workers runtime
 npm test              # unit tests
 npm run lint
@@ -78,7 +78,7 @@ older ones depended on a `@cloudflare/config` with a high-severity advisory, whi
 upgrade them casually: `cf` is an open beta.
 
 - **Prerender:** `cf build` prerenders `/`, `/docs`, every docs page, `/404.html` and the JSON/text routes listed
-  in `vite.config.ts` `pages` (crawl + `failOnError`). Output: `.cloudflare/output/v0/` (`workers/default/assets/`
+  in `vite.config.ts` `pages` (crawl + `failOnError`). Output: `.cloudflare/output/v1/` (`workers/default/assets/`
   = the static site, `workers/default/bundle/` = the Worker; `scripts/paths.mjs` names them).
 - **The deployed Worker cannot render.** The build's Worker (`src/server.ts`) renders only for prerender requests
   carrying a per-build token (`VMPANE_PRERENDER_TOKEN`). It is never deployed: `npm run finalize` rebuilds the
