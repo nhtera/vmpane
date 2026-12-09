@@ -27,6 +27,8 @@ final class HelperDelegate: NSObject, NSApplicationDelegate {
     @MainActor var inputMonitor: Any?
     /// The bundle this helper runs, once prepared.
     var prepared: PreparedBundle?
+    /// Seamless mode: the guest's app windows, minimized ones too, for the Dock menu; nil outside seamless mode.
+    @MainActor var seamlessDock: SeamlessDock?
 
     static func main() {
         let arguments = HelperArguments(CommandLine.arguments)

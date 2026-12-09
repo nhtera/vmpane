@@ -111,7 +111,17 @@ extension HelperDelegate {
             item.isEnabled = enabled
             menu.addItem(item)
         }
-        add("Show Window") { [weak self] in self?.showWindow?() }
+        if let dock = seamlessDock {
+            // Seamless mode: the guest's windows instead of the VM window (a minimized one has no other way back).
+            for window in dock.windows {
+                add(window.minimized ? "\(window.title) (minimized)" : window.title) {
+                    NSApp.activate()
+                    dock.activate(window.id)
+                }
+            }
+        } else {
+            add("Show Window") { [weak self] in self?.showWindow?() }
+        }
         menu.addItem(.separator())
         if model.can(.start) {
             add("Start") { Task { await model.perform(.start) } }

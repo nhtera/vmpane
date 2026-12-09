@@ -46,6 +46,7 @@ extension HelperDelegate {
         // Guest apps are apps the person switches to: the helper is a regular app (Dock, ⌘-Tab) while they show.
         NSApp.setActivationPolicy(.regular)
         let crops = display.beginSeamless()
+        seamlessDock = SeamlessDock { id in Task { await controller.seamlessActivate(id) } }
         crops.onActivate = { id in Task { await controller.seamlessActivate(id) } }
         crops.onClose = { id in Task { await controller.seamlessClose(id) } }
         // Clipboard sharing runs while a guest window is key, as it does while the VM window is.
@@ -64,6 +65,7 @@ extension HelperDelegate {
                     let geometry = SeamlessGeometry(guestSize: guestSize, screen: screenFrame, backingScale: scale)
                     let shown = model.shown.compactMap { Self.seamlessWindow($0, on: geometry) }
                     crops.show(shown, foreground: model.foreground, geometry: geometry)
+                    self.seamlessDock?.windows = SeamlessDock.windows(of: model)
                     seamlessLog.debug(
                         "seamless update \(model.seq ?? 0): \(shown.count) windows, guest \(Int(guestSize.width))x\(Int(guestSize.height))")
                 }
@@ -81,5 +83,27 @@ extension HelperDelegate {
             case .popup, .menu, .tooltip: .popup
             }
         return SeamlessWindow(id: window.id, pid: window.pid, rect: frame, title: window.title, kind: kind)
+    }
+}
+
+/// Seamless mode's Dock menu: the guest's app windows by title. With the taskbar hidden, it is the way back to a
+/// window minimized in Windows (choosing it restores and raises it).
+@MainActor
+final class SeamlessDock {
+    struct Window: Equatable {
+        let id: UInt64
+        let title: String
+        let minimized: Bool
+    }
+
+    var windows: [Window] = []
+    let activate: (UInt64) -> Void
+
+    init(activate: @escaping (UInt64) -> Void) {
+        self.activate = activate
+    }
+
+    nonisolated static func windows(of model: SeamlessModel) -> [Window] {
+        model.appWindows.map { Window(id: $0.id, title: $0.title, minimized: $0.state == .minimized) }
     }
 }

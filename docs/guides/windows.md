@@ -130,8 +130,8 @@ Retina pixels and hides the taskbar and the desktop: what you see of Windows is 
 Windows itself has one display, sized to your main screen, where Windows apps open. You can drag an app's window by
 its title bar to another Mac display and it stays there, but Windows still keeps that window on its one display. If
 another Windows window overlaps it there, part of the moved window can show the wrong picture until you click it.
-Unplugging that display brings the window back. A Windows app's minimize button hides its window without a Dock
-icon. Turning seamless mode off takes effect when the VM next starts, with its desktop window back.
+Unplugging that display brings the window back. A window minimized in Windows leaves the screen; the VM's Dock
+icon menu lists every Windows window, minimized ones too, and choosing one brings it back. Turning seamless mode off takes effect when the VM next starts, with its desktop window back.
 
 ## Limits
 

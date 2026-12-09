@@ -90,3 +90,15 @@ private func window(_ id: UInt64, _ rect: [Int32] = [10, 20, 300, 200], state: A
     #expect(decoded.title.count == AgentLimits.windowMaxTitle)
     #expect(!decoded.title.unicodeScalars.contains { $0.value == 0x202E || $0.value == 7 || $0 == "\n" })
 }
+
+/// The Dock menu's windows: minimized ones stay (with the taskbar hidden, the menu is their way back); menus,
+/// tooltips and untitled windows do not.
+@Test func appWindowsKeepMinimizedOnesForTheDockMenu() {
+    var model = SeamlessModel()
+    let minimized = AgentGuestWindow(id: 2, title: "Notes", rect: [-32000, -32000, 160, 28], state: .minimized)
+    let menu = AgentGuestWindow(id: 3, title: "Context", rect: [10, 10, 100, 100], kind: .menu)
+    let untitled = AgentGuestWindow(id: 4, rect: [10, 10, 100, 100])
+    model.reset(AgentWindowsList(seq: 1, windows: [window(1), minimized, menu, untitled], foreground: 1))
+    #expect(model.appWindows.map(\.id) == [1, 2])
+    #expect(model.shown.map(\.id) == [1, 3, 4])
+}

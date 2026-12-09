@@ -64,6 +64,12 @@ public struct SeamlessModel: Equatable, Sendable {
             return frame.width > 0 && frame.height > 0
         }
     }
+
+    /// The app windows the person can pick (the Dock menu), top to bottom: minimized ones too, no menus, tooltips or
+    /// untitled windows.
+    public var appWindows: [AgentGuestWindow] {
+        order.compactMap { windows[$0] }.filter { [.normal, .dialog, .unknown].contains($0.kind) && !$0.title.isEmpty }
+    }
 }
 
 extension Array where Element: Hashable {
