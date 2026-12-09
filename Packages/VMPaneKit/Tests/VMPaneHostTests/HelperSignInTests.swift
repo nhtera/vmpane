@@ -39,6 +39,16 @@ private func connectGuest(_ helper: Harness, states: [String]) async throws -> (
     try agent.hello(caps: ["exec", "session.state"])
     _ = await agent.nextMessage()  // the hello's answer
     let answering = Task.detached {
+        // Heartbeats, as a real agent sends: a sign-in reading the screen for long (a busy CI runner) would otherwise
+        // see three silent heartbeats and close the connection.
+        let beating = Task.detached {
+            let beat = RPCMessage.request(RPCRequest(id: nil, method: AgentMethod.agentHeartbeat, params: [:]))
+            while !Task.isCancelled {
+                try? agent.send(beat)
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        defer { beating.cancel() }
         var left = states
         while let message = await agent.nextMessage(within: 30) {
             guard case .request(let request) = message, let id = request.id else { continue }
