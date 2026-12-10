@@ -26,7 +26,13 @@ final class SpiceView: MTKView {
     var guestPointMapper: ((CGPoint) -> CGPoint?)?
     /// Seamless mode: types what a Mac input method composed into the guest as characters (`input.text`). Set, keys
     /// go to the Mac's input method whenever one is selected (Vietnamese Telex, Pinyin), plain layouts stay scancodes.
-    var typeText: ((_ text: String, _ erase: Int) -> Void)?
+    /// It calls `done` once the guest typed it: keys that come meanwhile wait (`heldKeys`), so they land after the text.
+    var typeText: ((_ text: String, _ erase: Int, _ done: @escaping @MainActor () -> Void) -> Void)?
+    /// Typings sent to the guest and not yet done, and the keys held back until they are.
+    var typingInFlight = 0
+    var heldKeys: [SpiceKeyTranslator.Event] = []
+    /// The input method is dropping its composition at our request: what it says meanwhile is not new text.
+    var discardingComposition = false
     /// Seamless mode: whether a guest pixel is its window's title bar (asked at each press). Set, a drag from the title
     /// bar moves the Mac window here, at the Mac's pace, and `windowMoved` tells the guest where once it ends.
     var isTitleBar: ((CGPoint) async -> Bool)?
@@ -114,6 +120,7 @@ final class SpiceView: MTKView {
         guard event.type == .keyDown, window?.firstResponder === self, input != nil else {
             return super.performKeyEquivalent(with: event)
         }
+        commitComposition()  // ⌘A after a word being composed acts on the word too, as in a Mac text field
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if macShortcuts, mods == [.command], let chars = event.charactersIgnoringModifiers?.lowercased(),
             ["w", "q"].contains(chars), windowShortcut?(chars) == true
@@ -161,6 +168,7 @@ final class SpiceView: MTKView {
 
     private func send(_ events: [SpiceKeyTranslator.Event]) {
         guard let input else { return }
+        guard typingInFlight == 0 else { return heldKeys.append(contentsOf: events) }
         for event in events {
             switch event {
             case .press(let code): input.send(.press, code: Int32(code))
@@ -199,6 +207,7 @@ final class SpiceView: MTKView {
     /// The window is no longer key (⌘-Tab, a click in another app): the keys held now are released in other apps,
     /// so nothing stays down in the guest, and a ⌘ that went down here is no Start press.
     func focusLost() {
+        commitComposition()
         keys.reset()
         input?.releaseKeys()
     }
@@ -219,6 +228,7 @@ final class SpiceView: MTKView {
     override func rightMouseDragged(with event: NSEvent) { pointer(event) }
     override func otherMouseDragged(with event: NSEvent) { pointer(event) }
     override func mouseDown(with event: NSEvent) {
+        commitComposition()  // a click ends a word being composed, as in a Mac text field
         if titleBarPressed(event) { return }
         leftDown(event)
     }

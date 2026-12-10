@@ -54,9 +54,14 @@ extension HelperDelegate {
         crops.isTitleBar = { id, point in await controller.seamlessIsTitleBar(id, x: Int(point.x), y: Int(point.y)) }
         crops.onMove = { id, rect in Task { await controller.seamlessMove(id, to: rect) } }
         // In order: each piece of text after the one before.
-        let typing = AsyncStream.makeStream(of: (text: String, erase: Int).self)
-        crops.onType = { typing.continuation.yield(($0, $1)) }
-        Task { for await piece in typing.stream { await controller.seamlessType(piece.text, erasing: piece.erase) } }
+        let typing = AsyncStream.makeStream(of: (text: String, erase: Int, done: @MainActor () -> Void).self)
+        crops.onType = { typing.continuation.yield(($0, $1, $2)) }
+        Task {
+            for await piece in typing.stream {
+                await controller.seamlessType(piece.text, erasing: piece.erase)
+                await piece.done()
+            }
+        }
         seamlessLog.notice("seamless mode: asking for \(wanted.widthPx)x\(wanted.heightPx) at \(scale)x")
         Task {
             await controller.runSeamless(display: wanted) { model, _ in

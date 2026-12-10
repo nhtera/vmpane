@@ -31,6 +31,7 @@ extension SpiceView: @preconcurrency NSTextInputClient {
 
     func insertText(_ string: Any, replacementRange: NSRange) {
         imeLog.debug("insert, \(self.markedText.count) composing")
+        guard !discardingComposition else { return }
         replaceComposed(with: (string as? NSAttributedString)?.string ?? (string as? String) ?? "")
         markedText = ""
     }
@@ -39,7 +40,39 @@ extension SpiceView: @preconcurrency NSTextInputClient {
     private func replaceComposed(with text: String) {
         let erase = Self.showsComposing ? markedText.count : 0
         guard erase > 0 || !text.isEmpty else { return }
-        typeText?(text, erase)
+        type(text, erasing: erase)
+    }
+
+    /// Types `text` into the guest; keys pressed meanwhile go after it.
+    func type(_ text: String, erasing erase: Int = 0) {
+        guard let typeText else { return }
+        typingInFlight += 1
+        typeText(text, erase) { [weak self] in self?.typed() }
+    }
+
+    private func typed() {
+        typingInFlight = max(0, typingInFlight - 1)
+        guard typingInFlight == 0, let input, !heldKeys.isEmpty else { return }
+        let held = heldKeys
+        heldKeys = []
+        for event in held {
+            switch event {
+            case .press(let code): input.send(.press, code: Int32(code))
+            case .release(let code): input.send(.release, code: Int32(code))
+            }
+        }
+    }
+
+    /// Ends a word the input method is still composing (a shortcut, a click, the window losing the keyboard): the
+    /// guest gets it as typed, as a Mac text field keeps it, and the input method starts afresh.
+    func commitComposition() {
+        guard !markedText.isEmpty else { return }
+        let text = markedText
+        markedText = ""
+        discardingComposition = true
+        inputContext?.discardMarkedText()
+        discardingComposition = false
+        if !Self.showsComposing { type(text) }  // shown as composed, it is in the guest already
     }
 
     /// A key the input method does not turn into text (arrows, Return, Delete): the guest gets the key itself.
@@ -51,6 +84,7 @@ extension SpiceView: @preconcurrency NSTextInputClient {
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         imeLog.debug("mark, \(self.markedText.count) composing")
+        guard !discardingComposition else { return }
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
         guard text != markedText else { return }
         if Self.showsComposing { replaceComposed(with: text) }
