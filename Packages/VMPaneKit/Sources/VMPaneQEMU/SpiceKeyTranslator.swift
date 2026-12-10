@@ -46,6 +46,11 @@ public struct SpiceKeyTranslator: Sendable {
         return shortcutControl()
     }
 
+    /// The Mac took a ⌘-shortcut itself (seamless mode's ⌘W): the ⌘ held now is no Windows key on its release.
+    public mutating func commandTaken() {
+        if !commandsDown.isEmpty { commandUsed = true }
+    }
+
     /// Forgets the held ⌘ (focus left the guest: its release may never come here). Keys the guest holds are
     /// released by the caller.
     public mutating func reset() {

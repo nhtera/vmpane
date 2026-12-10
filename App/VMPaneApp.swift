@@ -65,6 +65,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A .vmpane bundle opened from Finder (double-click, Open With, or dropped on the Dock icon) joins the library;
     /// a Parallels .pvm opens the import sheet; an installer (.iso, .ipsw) opens the new-VM sheet with it.
     func application(_ application: NSApplication, open urls: [URL]) {
+        // vmpane://open?vm=…&app=…: a Windows app's Mac app (seamless mode) was opened.
+        for url in urls where url.scheme == "vmpane" {
+            guard url.host == "open", let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                let vm = items.first(where: { $0.name == "vm" })?.value.flatMap(UUID.init(uuidString:)),
+                let app = items.first(where: { $0.name == "app" })?.value, !app.isEmpty, app.count <= 1024
+            else { continue }
+            let files =
+                items.first(where: { $0.name == "files" })?.value.map {
+                    LibraryStore.handedOffFiles(
+                        token: $0, folder: AppStubWriter.handoffFolder(home: FileManager.default.homeDirectoryForCurrentUser))
+                } ?? []
+            Task { await library.openGuestApp(vm: vm, app: app, files: files) }
+        }
+        let urls = urls.filter { $0.scheme != "vmpane" }
         let installers = urls.filter { ["iso", "ipsw"].contains($0.pathExtension.lowercased()) }
         if let installer = installers.first { library.installerToUse = installer }
         if let pvm = urls.first(where: { $0.pathExtension.lowercased() == "pvm" }) { library.parallelsToImport = pvm }

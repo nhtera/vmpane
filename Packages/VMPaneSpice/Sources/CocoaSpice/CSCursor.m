@@ -27,6 +27,7 @@
 @property (nonatomic, readwrite) SpiceCursorChannel *channel;
 @property (nonatomic, readwrite) CGSize cursorSize;
 @property (nonatomic, readwrite) CGPoint cursorHotspot;
+@property (nonatomic, nullable, readwrite) NSData *shapePixels;
 @property (nonatomic, readwrite) BOOL hasCursor;
 @property (nonatomic, readwrite) BOOL cursorHidden;
 @property (nonatomic) CGPoint mouseGuest;
@@ -67,6 +68,9 @@ static void cs_cursor_set(SpiceCursorChannel *channel,
         [self rebuildCursorWithSize:newSize center:hotspot];
     }
     [self drawCursor:cursor_shape->data];
+    // VMPane: the shape for a host pointer (hotspot first: an observer of the pixels reads both)
+    self.shapePixels = [NSData dataWithBytes:cursor_shape->data
+                                      length:(NSUInteger)cursor_shape->width * (NSUInteger)cursor_shape->height * 4];
     // this has to be after drawCursor: which runs in the same serial queue
     g_boxed_free(SPICE_TYPE_CURSOR_SHAPE, cursor_shape);
     self.cursorHidden = NO;
@@ -280,6 +284,10 @@ static void cs_update_mouse_mode(SpiceChannel *channel, gpointer data)
                     mipmapLevel:0
                       withBytes:buffer
                     bytesPerRow:cursorSize.width*pixelSize];
+}
+
+- (CGPoint)shapeHotspot {
+    return self.cursorHotspot;
 }
 
 - (void)moveTo:(CGPoint)point {

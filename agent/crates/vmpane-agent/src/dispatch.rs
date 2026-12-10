@@ -7,8 +7,9 @@ use tokio::sync::mpsc;
 use vmpane_agent_proto::error::ErrorCode;
 use vmpane_agent_proto::jsonrpc::{ErrorObject, Request};
 use vmpane_agent_proto::methods::{
-    ClipboardContents, Empty, FilePushParams, PathParams, ScreenElementsParams, SessionStateResult,
-    cap, method,
+    AppIconParams, AppLaunchParams, ClipboardContents, DisplaySetParams, Empty, FilePushParams,
+    InputTextParams, PathParams, ScreenElementsParams, SessionStateResult, ShellSeamlessParams,
+    WindowHitTestParams, WindowIdParams, WindowMoveParams, cap, method,
 };
 
 use crate::agent::Role;
@@ -34,6 +35,14 @@ fn required_cap(name: &str) -> Option<&'static str> {
         method::SESSION_STATE => cap::SESSION_STATE,
         method::DRAG_PROBE => cap::DRAG,
         method::INPUT_IDLE => cap::INPUT_IDLE,
+        method::WINDOWS_LIST
+        | method::WINDOW_ACTIVATE
+        | method::WINDOW_CLOSE
+        | method::SHELL_SEAMLESS
+        | method::WINDOW_HIT_TEST
+        | method::WINDOW_MOVE => cap::WINDOWS,
+        method::INPUT_TEXT => cap::INPUT_TEXT,
+        method::APPS_LIST | method::APPS_ICON | method::APPS_LAUNCH => cap::APPS,
         _ => return None,
     })
 }
@@ -155,6 +164,50 @@ pub async fn handle(
                 then: None,
             })
         }
+        method::WINDOWS_LIST
+        | method::WINDOW_ACTIVATE
+        | method::WINDOW_CLOSE
+        | method::SHELL_SEAMLESS
+        | method::INPUT_TEXT
+        | method::WINDOW_HIT_TEST
+        | method::WINDOW_MOVE
+        | method::APPS_LIST
+        | method::APPS_ICON
+        | method::APPS_LAUNCH
+        | method::DISPLAY_SET => {
+            // The desktop's windows and display are the signed-in user's: served by their session helper, which
+            // sends `windows.changed` on through us once it was asked for the list.
+            let link = conn.agent.session.current().ok_or_else(|| {
+                ErrorObject::new(ErrorCode::NoSession, "nobody is signed in to the guest")
+            })?;
+            // Checked here, relayed re-encoded: the helper is never handed what the host sent as it came.
+            let params = match name {
+                method::WINDOWS_LIST | method::APPS_LIST => {
+                    relay_params(&request.decode_params::<Empty>()?)
+                }
+                method::DISPLAY_SET => relay_params(&request.decode_params::<DisplaySetParams>()?),
+                method::SHELL_SEAMLESS => {
+                    relay_params(&request.decode_params::<ShellSeamlessParams>()?)
+                }
+                method::INPUT_TEXT => relay_params(&request.decode_params::<InputTextParams>()?),
+                method::WINDOW_HIT_TEST => {
+                    relay_params(&request.decode_params::<WindowHitTestParams>()?)
+                }
+                method::WINDOW_MOVE => relay_params(&request.decode_params::<WindowMoveParams>()?),
+                method::APPS_ICON => relay_params(&request.decode_params::<AppIconParams>()?),
+                method::APPS_LAUNCH => relay_params(&request.decode_params::<AppLaunchParams>()?),
+                method::WINDOW_ACTIVATE | method::WINDOW_CLOSE => {
+                    relay_params(&request.decode_params::<WindowIdParams>()?)
+                }
+                // Every method of this arm is named above; a new one must be too.
+                _ => relay_params(&request.decode_params::<Empty>()?),
+            };
+            let (value, _) = link.call(name, params, |_| Vec::new()).await?;
+            Ok(Reply {
+                result: value,
+                then: None,
+            })
+        }
         method::INPUT_IDLE => {
             // The session's input: read by its session helper.
             let link = conn.agent.session.current().ok_or_else(|| {
@@ -177,10 +230,6 @@ pub async fn handle(
                 })?;
             Reply::ok(&SessionStateResult { state })
         }
-        method::DISPLAY_SET => Err(ErrorObject::new(
-            ErrorCode::NoSession,
-            "no user session helper is connected",
-        )),
         method::HELLO => Err(ErrorObject::new(
             ErrorCode::InvalidRequest,
             "hello is sent by the agent",
@@ -210,6 +259,35 @@ async fn handle_in_session(
         }
         method::DRAG_PROBE if crate::drag::SUPPORTED => crate::drag::probe().await,
         method::INPUT_IDLE if crate::input::SUPPORTED => crate::input::idle(),
+        method::WINDOWS_LIST if crate::wintrack::SUPPORTED => crate::wintrack::list(conn).await,
+        method::WINDOW_ACTIVATE if crate::wintrack::SUPPORTED => {
+            crate::wintrack::activate(request.decode_params()?).await
+        }
+        method::WINDOW_CLOSE if crate::wintrack::SUPPORTED => {
+            crate::wintrack::close(request.decode_params()?).await
+        }
+        method::APPS_LIST if crate::apps::SUPPORTED => crate::apps::list().await,
+        method::APPS_ICON if crate::apps::SUPPORTED => {
+            crate::apps::icon(request.decode_params()?).await
+        }
+        method::APPS_LAUNCH if crate::apps::SUPPORTED => {
+            crate::apps::launch(request.decode_params()?).await
+        }
+        method::WINDOW_HIT_TEST if crate::wintrack::SUPPORTED => {
+            crate::wintrack::hit_test(request.decode_params()?).await
+        }
+        method::WINDOW_MOVE if crate::wintrack::SUPPORTED => {
+            crate::wintrack::move_window(request.decode_params()?).await
+        }
+        method::INPUT_TEXT if crate::wintrack::SUPPORTED => {
+            crate::wintrack::input_text(request.decode_params()?).await
+        }
+        method::SHELL_SEAMLESS if crate::wintrack::SUPPORTED => {
+            crate::wintrack::shell_seamless(request.decode_params()?).await
+        }
+        method::DISPLAY_SET if crate::wintrack::SUPPORTED => {
+            crate::wintrack::display_set(request.decode_params()?).await
+        }
         method::AGENT_PING => Reply::ok(&Empty {}),
         method::AGENT_INFO => Reply::ok(&conn.agent.info(conn.proto)),
         method::EXEC_START => exec::start(conn, request.decode_params()?).await,

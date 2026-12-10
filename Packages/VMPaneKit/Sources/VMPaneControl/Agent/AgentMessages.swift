@@ -40,7 +40,7 @@ public enum AgentMethod {
     public static let inputIdle = "input.idle"
 
     /// Methods the guest may send. Anything else from the guest is a protocol violation.
-    public static let fromGuest: Set<String> = [hello, agentHeartbeat, execExited, clipboardChanged]
+    public static let fromGuest: Set<String> = [hello, agentHeartbeat, execExited, clipboardChanged, windowsChanged]
 }
 
 public enum AgentCap {
@@ -322,18 +322,6 @@ public struct AgentClipboardContents: Codable, Equatable, Sendable {
 public struct AgentClipboardChanged: Codable, Equatable, Sendable {
     public var types: [AgentClipboardType]
     public var seq: UInt64
-}
-
-public struct AgentDisplaySetParams: Codable, Equatable, Sendable {
-    public var widthPx: UInt32
-    public var heightPx: UInt32
-    public var scale: Double
-
-    public init(widthPx: UInt32, heightPx: UInt32, scale: Double = 1) {
-        self.widthPx = widthPx
-        self.heightPx = heightPx
-        self.scale = scale
-    }
 }
 
 public struct AgentTimeSetParams: Codable, Equatable, Sendable {

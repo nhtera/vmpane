@@ -18,7 +18,7 @@ public final class SpiceDisplay: NSObject, GuestDisplaySource {
     private static let log = Logger(subsystem: "app.vmpane.mac.vm", category: "spice")
 
     public let window: NSWindow
-    private let view: SpiceView
+    let view: SpiceView
     /// The view that shows the guest (to embed the window's own content around it).
     public var displayView: NSView { view }
     /// Files dragged out of the guest's picture go on to Finder through this (set by the helper).
@@ -26,10 +26,10 @@ public final class SpiceDisplay: NSObject, GuestDisplaySource {
         get { view.dragOut }
         set { view.dragOut = newValue }
     }
-    private let renderer: CSMetalRenderer
+    let renderer: CSMetalRenderer
     private let socket: URL
     private var connection: CSConnection?
-    private var display: CSDisplay?
+    var display: CSDisplay?
     /// Whether the session should be connected (the VM runs); a dropped connection is retried meanwhile.
     private var wanted = false
     private static var started = false
@@ -169,6 +169,7 @@ public final class SpiceDisplay: NSObject, GuestDisplaySource {
         agent = nil
         resizeTask?.cancel()
         if let display { display.removeRenderer(renderer) }
+        seamless?.detach()
         display = nil
         if waiting {
             closing = connection
@@ -230,10 +231,14 @@ public final class SpiceDisplay: NSObject, GuestDisplaySource {
         }
     }
 
+    /// Seamless mode's windows, while it is on (`SpiceDisplay+Seamless`).
+    var seamless: SeamlessCrops?
+
     fileprivate func connected(_ display: CSDisplay, on source: CSConnection) {
         guard source === connection, display.isPrimaryDisplay else { return }
         self.display = display
-        display.addRenderer(renderer)
+        if seamless == nil { display.addRenderer(renderer) }
+        seamless?.attach(display)
         layoutDisplay()
         resizeGuestSoon()
         Self.log.info("SPICE display \(Int(display.displaySize.width))x\(Int(display.displaySize.height))")
@@ -247,6 +252,7 @@ public final class SpiceDisplay: NSObject, GuestDisplaySource {
     fileprivate func inputAvailable(_ input: CSInput, on source: CSConnection) {
         guard source === connection else { return }
         view.input = input
+        seamless?.input = input
     }
 
     fileprivate func agentChanged(_ features: CSConnectionAgentFeature?, on source: CSConnection) {

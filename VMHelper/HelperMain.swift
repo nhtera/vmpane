@@ -27,6 +27,8 @@ final class HelperDelegate: NSObject, NSApplicationDelegate {
     @MainActor var inputMonitor: Any?
     /// The bundle this helper runs, once prepared.
     var prepared: PreparedBundle?
+    /// Seamless mode: the guest's app windows, minimized ones too, for the Dock menu; nil outside seamless mode.
+    @MainActor var seamlessDock: SeamlessDock?
 
     static func main() {
         let arguments = HelperArguments(CommandLine.arguments)
@@ -357,6 +359,7 @@ extension HelperDelegate {
         Task { @MainActor in
             var shown = false
             for await state in controller.stateChanges {
+                await self.followSeamlessMode(controller, display: display, state: state)
                 switch state {
                 case .running, .paused:
                     if state == .running {
@@ -365,7 +368,7 @@ extension HelperDelegate {
                             display: current.display.fields, clipboard: current.clipboard.fields.mode, audio: current.audio.fields)
                     }
                     display.connect(afterStart: state == .running)
-                    if state == .running, !(await controller.startedHeadless), !shown {
+                    if state == .running, !(await controller.startedHeadless), !shown, !display.isSeamless {
                         shown = true
                         display.show()
                     }
@@ -378,8 +381,9 @@ extension HelperDelegate {
             }
         }
         Task { @MainActor in
-            for await _ in controller.displayRequests { display.show() }
+            for await _ in controller.displayRequests where !display.isSeamless { display.show() }
         }
+        if Self.wantsSeamless(config) { startSeamless(controller, display: display) }
     }
 
     /// Integration-test hook: rewrites what the SPICE client has, as PNG, every 2 s for 2 minutes after a start.

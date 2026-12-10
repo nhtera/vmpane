@@ -310,13 +310,12 @@ public struct UIConfig: ExtensibleFields {
     public enum CloseAction: String, Codable, Sendable { case keepRunning, suspend, stop }
     public var closeAction: CloseAction
     public var icon: String?
+    /// `window` or `seamless` (`showMode`); absent or anything else: `window`.
+    public var mode: String?
+    /// Seamless mode: minutes with no Windows app window before the VM suspends; absent: 15, 0: never.
+    public var idleSuspendMinutes: Int?
 
-    public init(closeAction: CloseAction, icon: String? = nil) {
-        self.closeAction = closeAction
-        self.icon = icon
-    }
-
-    enum CodingKeys: String, CodingKey, CaseIterable { case closeAction, icon }
+    enum CodingKeys: String, CodingKey, CaseIterable { case closeAction, icon, mode, idleSuspendMinutes }
     public static let knownKeys = Set(CodingKeys.allCases.map(\.rawValue))
 }
 

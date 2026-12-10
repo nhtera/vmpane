@@ -74,7 +74,9 @@ public enum QEMUArgvBuilder {
         // The USB controller first: USB storage attaches to it.
         for device in profile.inputDevices { args += ["-device", device] }
         args += try storage(config, layout: layout, fileExists: fileExists)
-        args += ["-device", qemu.gpu == .virtio ? "virtio-gpu-pci" : "ramfb"]
+        // virtio-gpu: the VM's display size is the mode its EDID prefers, so the guest driver (viogpudo) offers it,
+        // whatever its own list of standard modes (seamless mode asks for the Mac screen's pixels).
+        args += ["-device", qemu.gpu == .virtio ? Self.virtioGPU(config.display.fields) : "ramfb"]
         args += try network(config)
 
         // SPICE: display, input, clipboard (vdagent) over a Unix socket in the 0700 run directory, so the
@@ -186,6 +188,12 @@ public enum QEMUArgvBuilder {
     }
 
     /// A value inside a QEMU option string: `,` separates options, so it is doubled.
+    /// `virtio-gpu-pci` preferring the display's size (clamped to 640×480 … 8192×8192).
+    static func virtioGPU(_ display: DisplayConfig) -> String {
+        let width = min(max(display.widthPx, 640), 8192), height = min(max(display.heightPx, 480), 8192)
+        return "virtio-gpu-pci,xres=\(width),yres=\(height)"
+    }
+
     static func escape(_ value: String) -> String { value.replacingOccurrences(of: ",", with: ",,") }
 
     private static func path(_ url: URL) -> String { escape(url.path) }

@@ -60,3 +60,15 @@ private let cCode = 0x2E, shiftCode = 0x2A
     #expect(keys.key(macKeyCode: leftCommand, pressed: false) == [.release(win)])
     #expect(keys.key(macKeyCode: 63, pressed: true) == [])  // Fn has no scancode
 }
+
+/// Seamless mode's ⌘W is the Mac's: the ⌘ that came with it opens no Start menu when it goes up.
+@Test func aCommandShortcutTheMacTookIsNoWindowsKey() {
+    var keys = SpiceKeyTranslator()
+    #expect(keys.key(macKeyCode: leftCommand, pressed: true) == [])
+    keys.commandTaken()
+    #expect(keys.key(macKeyCode: leftCommand, pressed: false) == [])
+    // Without a ⌘ held, it changes nothing.
+    keys.commandTaken()
+    #expect(keys.key(macKeyCode: leftCommand, pressed: true) == [])
+    #expect(keys.key(macKeyCode: leftCommand, pressed: false) == [.press(win), .release(win)])
+}

@@ -89,7 +89,9 @@ public enum SettingsPatch {
         let leaf = parts.count > 1 ? parts[parts.count - 1] : nil
         switch top {
         case "schemaVersion", "id", "os", "backend", "platform", "disks", "install": return .immutable
-        case "name", "portForwards", "mcp", "ui": return .host
+        // The helper reads seamless mode and its idle limit when it starts the VM.
+        case "ui": return ["mode", "idleSuspendMinutes"].contains(leaf ?? "") ? .nextBoot : .host
+        case "name", "portForwards", "mcp": return .host
         case "shares": return .live
         case "display": return ["widthPx", "heightPx", "autoResize"].contains(leaf ?? "") ? .live : .nextBoot
         case "network": return parts.count == 3 && leaf == "mode" ? .live : .nextBoot

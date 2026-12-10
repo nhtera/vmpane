@@ -21,10 +21,45 @@ final class SpiceView: MTKView {
     var guestSize: CGSize = .zero
     var guestScale: CGFloat = 1
     var onResize: (() -> Void)?
+    /// Seamless mode: where a point of this view is in the guest, in guest pixels (the view shows one guest window, not
+    /// the whole display centred). Set, pointer events also come while the view's window is not key.
+    var guestPointMapper: ((CGPoint) -> CGPoint?)?
+    /// Seamless mode: types what a Mac input method composed into the guest as characters (`input.text`). Set, keys
+    /// go to the Mac's input method whenever one is selected (Vietnamese Telex, Pinyin), plain layouts stay scancodes.
+    /// It calls `done` once the guest typed it: keys that come meanwhile wait (`heldKeys`), so they land after the text.
+    var typeText: ((_ text: String, _ erase: Int, _ done: @escaping @MainActor () -> Void) -> Void)?
+    /// Typings sent to the guest and not yet done, and the keys held back until they are.
+    var typingInFlight = 0
+    var heldKeys: [SpiceKeyTranslator.Event] = []
+    /// The input method is dropping its composition at our request: what it says meanwhile is not new text.
+    var discardingComposition = false
+    /// Seamless mode: whether a guest pixel is its window's title bar (asked at each press). Set, a drag from the title
+    /// bar moves the Mac window here, at the Mac's pace, and `windowMoved` tells the guest where once it ends.
+    var isTitleBar: ((CGPoint) async -> Bool)?
+    var windowMoved: (() -> Void)?
+    /// A left press while the title-bar question is out (its events kept), or the window being moved.
+    var titleBarPress = TitleBarPress.none
+    /// Seamless mode: the guest's pointer shape as the Mac's, over this view.
+    var hostCursor: NSCursor? {
+        didSet { window?.invalidateCursorRects(for: self) }
+    }
+
+    override func resetCursorRects() {
+        if let hostCursor { addCursorRect(bounds, cursor: hostCursor) } else { super.resetCursorRects() }
+    }
+    /// Keys whose press the input method took: their release is not the guest's either.
+    var keysComposed: Set<UInt16> = []
+    /// The key the input method is handling now, and what it did with it.
+    var composing: (event: NSEvent, asKey: Bool)?
+    /// The input method's text not yet committed, as typed into the guest (replaced there as it changes).
+    var markedText = ""
     private var buttons: CSInputButton = []
     private var tracking: NSTrackingArea?
 
     override var acceptsFirstResponder: Bool { true }
+
+    /// Seamless mode: a click on a guest window that is not in front goes to the guest at once, as on Windows.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { guestPointMapper != nil }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
@@ -39,7 +74,8 @@ final class SpiceView: MTKView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let active: NSTrackingArea.Options = guestPointMapper == nil ? .activeInKeyWindow : .activeInActiveApp
+        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, active, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
     }
@@ -62,10 +98,21 @@ final class SpiceView: MTKView {
     /// Shortcuts that stay with the Mac in Mac-shortcut mode: Quit, Hide, Hide Others, Minimize, Settings.
     private static let macOnly: Set<String> = ["q", "h", "m", ","]
 
-    /// Auto-repeat arrives as more presses, which is what a PC keyboard sends too.
-    override func keyDown(with event: NSEvent) { key(event, pressed: true) }
+    /// Seamless mode: ⌘W and ⌘Q act on the guest window this view shows (its window, its app) instead of the Mac's
+    /// own: called with "w" or "q"; true when it took the shortcut.
+    var windowShortcut: ((String) -> Bool)?
 
-    override func keyUp(with event: NSEvent) { key(event, pressed: false) }
+    /// Auto-repeat arrives as more presses, which is what a PC keyboard sends too. With a Mac input method on
+    /// (seamless mode), the key goes to it first (`SpiceView+TextInput`).
+    override func keyDown(with event: NSEvent) {
+        if composeKey(event) { return }
+        key(event, pressed: true)
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if keysComposed.remove(event.keyCode) != nil { return }  // its press went in as text
+        key(event, pressed: false)
+    }
 
     /// ⌘- and Control-keys come here before the menus and the window's own handling (⌃Tab moves the key view,
     /// the Edit menu's ⌘C would copy nothing): the guest takes them, but for the Mac's own few.
@@ -73,7 +120,14 @@ final class SpiceView: MTKView {
         guard event.type == .keyDown, window?.firstResponder === self, input != nil else {
             return super.performKeyEquivalent(with: event)
         }
+        commitComposition()  // ⌘A after a word being composed acts on the word too, as in a Mac text field
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if macShortcuts, mods == [.command], let chars = event.charactersIgnoringModifiers?.lowercased(),
+            ["w", "q"].contains(chars), windowShortcut?(chars) == true
+        {
+            keys.commandTaken()  // ⌘'s release then opens no Start menu
+            return true
+        }
         if macShortcuts, mods.contains(.command), !mods.contains(.control),
             let chars = event.charactersIgnoringModifiers?.lowercased(), Self.macOnly.contains(chars)
         {
@@ -103,7 +157,7 @@ final class SpiceView: MTKView {
         }
     }
 
-    private func key(_ event: NSEvent, pressed: Bool) {
+    func key(_ event: NSEvent, pressed: Bool) {
         guard let input else { return }
         if KeyNames.hidUsage(forMacKeyCode: event.keyCode) == 0x48 {  // Pause has its own sequence
             input.sendPause(pressed ? .press : .release)
@@ -114,6 +168,7 @@ final class SpiceView: MTKView {
 
     private func send(_ events: [SpiceKeyTranslator.Event]) {
         guard let input else { return }
+        guard typingInFlight == 0 else { return heldKeys.append(contentsOf: events) }
         for event in events {
             switch event {
             case .press(let code): input.send(.press, code: Int32(code))
@@ -152,6 +207,7 @@ final class SpiceView: MTKView {
     /// The window is no longer key (⌘-Tab, a click in another app): the keys held now are released in other apps,
     /// so nothing stays down in the guest, and a ⌘ that went down here is no Start press.
     func focusLost() {
+        commitComposition()
         keys.reset()
         input?.releaseKeys()
     }
@@ -165,18 +221,30 @@ final class SpiceView: MTKView {
 
     override func mouseMoved(with event: NSEvent) { pointer(event) }
     override func mouseDragged(with event: NSEvent) {
+        if titleBarDragged(event) { return }
         pointer(event)
         dragLeaving(event)
     }
     override func rightMouseDragged(with event: NSEvent) { pointer(event) }
     override func otherMouseDragged(with event: NSEvent) { pointer(event) }
     override func mouseDown(with event: NSEvent) {
+        commitComposition()  // a click ends a word being composed, as in a Mac text field
+        if titleBarPressed(event) { return }
+        leftDown(event)
+    }
+
+    func leftDown(_ event: NSEvent) {
         dragOutState = .idle
         presses += 1
         button(.left, event, pressed: true)
     }
 
     override func mouseUp(with event: NSEvent) {
+        if titleBarReleased(event) { return }
+        leftUp(event)
+    }
+
+    func leftUp(_ event: NSEvent) {
         dragOutState = .idle
         button(.left, event, pressed: false)
     }
@@ -205,6 +273,7 @@ final class SpiceView: MTKView {
 
     /// Where `event` is in the guest's picture, in guest pixels; nil outside it.
     private func guestPoint(_ event: NSEvent) -> CGPoint? {
+        if let guestPointMapper { return guestPointMapper(convert(event.locationInWindow, from: nil)) }
         guard guestSize.width > 0, guestScale > 0 else { return nil }
         let local = convert(event.locationInWindow, from: nil)
         let drawn = CGSize(width: guestSize.width * guestScale, height: guestSize.height * guestScale)

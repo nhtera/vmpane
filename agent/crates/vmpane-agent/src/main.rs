@@ -11,6 +11,7 @@
 #![deny(unsafe_code)]
 
 mod agent;
+mod apps;
 mod clipboard;
 #[cfg(any(windows, test))]
 mod clipformat;
@@ -30,6 +31,7 @@ mod screen;
 mod session_link;
 mod timesync;
 mod transport;
+mod wintrack;
 
 use std::future::Future;
 use std::path::PathBuf;

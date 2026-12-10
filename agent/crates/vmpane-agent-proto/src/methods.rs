@@ -53,6 +53,36 @@ pub mod method {
     /// How long ago the signed-in user's session last took input (keys, pointer), served by the session helper
     /// ([`cap::INPUT_IDLE`]): after a pause the host sends a key that does nothing alone, until the guest has it.
     pub const INPUT_IDLE: &str = "input.idle";
+    /// The signed-in user's top-level windows, top to bottom, served by the session helper ([`cap::WINDOWS`]). The
+    /// first call on a connection also starts `windows.changed` on it: an agent never sends that notification to a
+    /// host that did not ask, so older hosts never see it.
+    pub const WINDOWS_LIST: &str = "windows.list";
+    /// guest → host notification: what changed since the last `windows.list` or `windows.changed`, at most
+    /// [`crate::limits::MAX_WINDOWS_CHANGED_PER_SECOND`] a second.
+    pub const WINDOWS_CHANGED: &str = "windows.changed";
+    /// Brings a window to the front and gives it the keyboard, restoring it when minimized ([`cap::WINDOWS`]).
+    pub const WINDOW_ACTIVATE: &str = "window.activate";
+    /// Asks a window to close, as its close button does (the app may still ask to save) ([`cap::WINDOWS`]).
+    pub const WINDOW_CLOSE: &str = "window.close";
+    /// Readies the desktop for seamless mode, or puts it back ([`cap::WINDOWS`]): the taskbar hidden, the work area
+    /// where maximized windows go, transparency effects off (Mica draws the wallpaper into windows).
+    pub const SHELL_SEAMLESS: &str = "shell.seamless";
+    /// What part of a window a display pixel is (`WM_NCHITTEST`): its title bar, a border, a caption button or its
+    /// contents ([`cap::WINDOWS`]). The host moves windows itself when a press lands on a title bar.
+    pub const WINDOW_HIT_TEST: &str = "window.hitTest";
+    /// Moves (and sizes) a window to a rectangle in display pixels as drawn; answers where Windows put it
+    /// ([`cap::WINDOWS`]).
+    pub const WINDOW_MOVE: &str = "window.move";
+    /// The apps the signed-in user can start (the Start menu's All apps: desktop programs and Store apps), served by
+    /// the session helper ([`cap::APPS`]).
+    pub const APPS_LIST: &str = "apps.list";
+    /// An app's icon as PNG ([`cap::APPS`]).
+    pub const APPS_ICON: &str = "apps.icon";
+    /// Starts an app, optionally opening files with it ([`cap::APPS`]).
+    pub const APPS_LAUNCH: &str = "apps.launch";
+    /// Types text into the window with the keyboard, as Unicode characters (what a Mac input method composed:
+    /// Vietnamese Telex, Pinyin, the emoji picker), served by the session helper ([`cap::INPUT_TEXT`]).
+    pub const INPUT_TEXT: &str = "input.text";
 }
 
 /// Capabilities an agent advertises in `hello`. A method whose cap is missing answers `capUnsupported`.
@@ -85,6 +115,13 @@ pub mod cap {
     pub const DRAG: &str = "drag";
     /// `input.idle` (Windows guests).
     pub const INPUT_IDLE: &str = "input.idle";
+    /// `windows.list`, `windows.changed`, `window.activate`, `window.close` (Windows guests): the guest's app
+    /// windows, for showing each as a window of its own on the Mac.
+    pub const WINDOWS: &str = "windows";
+    /// `input.text` (Windows guests).
+    pub const INPUT_TEXT: &str = "input.text";
+    /// `apps.list`, `apps.icon`, `apps.launch` (Windows guests).
+    pub const APPS: &str = "apps";
 }
 
 /// Who sends a method.
@@ -397,14 +434,27 @@ pub struct TransportAck {
 
 // MARK: display, time, power
 
+/// `display.set` params: the guest display's size in pixels and the text scale to go with it ([`cap::DISPLAY`],
+/// Windows guests on virtio-gpu; served by the session helper).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplaySetParams {
     pub width_px: u32,
     pub height_px: u32,
-    /// Backing scale (1 or 2); the agent picks the closest mode.
+    /// Backing scale of the Mac screen (1 or 2): the guest's text scale follows it (2 is Windows' 200%).
     #[serde(default = "default_scale")]
     pub scale: f64,
+}
+
+/// `display.set` result: what the guest now has. The size is the closest mode the display driver offers when it
+/// has no mode of the size asked; the scale is what Windows took, or absent when it could not be set.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplaySetResult {
+    pub width_px: u32,
+    pub height_px: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale_percent: Option<u32>,
 }
 
 fn default_scale() -> f64 {
@@ -634,4 +684,219 @@ pub struct ScreenElement {
 
 fn enabled() -> bool {
     true
+}
+
+// MARK: windows
+
+/// What a guest window is, as its styles tell.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum WindowKind {
+    /// An app's own window, with a title bar or without one (frameless apps).
+    #[default]
+    Normal,
+    /// A window owned by another, with a title bar: a dialog.
+    Dialog,
+    /// A borderless pop-up: a drop-down list, a flyout, a splash screen.
+    Popup,
+    /// A menu (context menus, menu bar menus).
+    Menu,
+    Tooltip,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum WindowState {
+    #[default]
+    Normal,
+    Minimized,
+    Maximized,
+}
+
+/// One top-level window of the signed-in user's desktop. Every string comes from the guest: untrusted.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GuestWindow {
+    /// The guest's handle for it (an HWND), stable while it exists.
+    pub id: u64,
+    pub pid: u32,
+    /// The program's file name (`notepad.exe`), lowercase.
+    pub app: String,
+    /// Cut to [`crate::limits::WINDOW_MAX_TITLE`] characters.
+    pub title: String,
+    /// The window class (`Notepad`, `#32768` for menus), cut like the title.
+    pub class: String,
+    /// `[x, y, width, height]` in display pixels, origin top left: the window as drawn, without its invisible
+    /// resize borders.
+    pub rect: [i32; 4],
+    pub kind: WindowKind,
+    pub state: WindowState,
+    /// The window that owns it (a dialog's or a menu's app window), when that is listed too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<u64>,
+    /// Kept above other windows (`WS_EX_TOPMOST`).
+    #[serde(default)]
+    pub topmost: bool,
+}
+
+/// `windows.list` result.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowsList {
+    /// Counts up with every change; a `windows.changed` whose `seq` is not one more than the last one seen
+    /// means a notification was missed: list again.
+    pub seq: u64,
+    /// Top to bottom, at most [`crate::limits::MAX_WINDOWS`].
+    pub windows: Vec<GuestWindow>,
+    /// The window that has the keyboard, when it is one of them.
+    #[serde(default)]
+    pub foreground: Option<u64>,
+    /// `[x, y, width, height]` of other visible windows that are not listed (the taskbar, the Start menu, another
+    /// session's notification) but lie above a listed window and cross it: that window's picture shows them there.
+    /// At most [`crate::limits::MAX_WINDOWS`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub covers: Vec<[i32; 4]>,
+}
+
+/// guest → host notification: windows that appeared or changed, windows that went, and the new stacking
+/// order when it changed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowsChanged {
+    pub seq: u64,
+    #[serde(default)]
+    pub upserts: Vec<GuestWindow>,
+    #[serde(default)]
+    pub removed: Vec<u64>,
+    /// All listed windows' ids, top to bottom, when the order changed (or windows came or went).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<Vec<u64>>,
+    /// The window that has the keyboard now, when it is a listed one.
+    #[serde(default)]
+    pub foreground: Option<u64>,
+    /// The unlisted windows that cover listed ones (as in [`WindowsList::covers`]), when they changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub covers: Option<Vec<[i32; 4]>>,
+}
+
+/// `window.activate` / `window.close` params.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowIdParams {
+    pub id: u64,
+}
+
+/// `shell.seamless` params.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ShellSeamlessParams {
+    /// On: hide the taskbar, set the work area, turn transparency effects off. Off: put back what was there.
+    pub on: bool,
+    /// `[x, y, width, height]` in display pixels where maximized windows go (the Mac screen's visible part); the
+    /// whole display when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_area: Option<[i32; 4]>,
+}
+
+/// `input.text` params: at most [`crate::limits::INPUT_TEXT_MAX`] characters.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InputTextParams {
+    pub text: String,
+    /// Backspaces to press first (at most [`crate::limits::INPUT_TEXT_MAX`]): what an input method shows while it
+    /// composes is typed, then erased and typed again as it changes.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub erase: u32,
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
+/// `window.hitTest` params: a display pixel.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowHitTestParams {
+    pub id: u64,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// What a window part is, as the window itself says (`WM_NCHITTEST`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum WindowArea {
+    /// Its contents (anything a press does is the app's).
+    #[default]
+    Client,
+    /// Where a drag moves the window.
+    Caption,
+    /// A resize border or corner.
+    Border,
+    /// Minimize, maximize, close, the system menu.
+    Button,
+    /// Not the window's (transparent there, or outside it).
+    Nowhere,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowHitTestResult {
+    pub area: WindowArea,
+}
+
+/// `window.move` params and result: `[x, y, width, height]` in display pixels, the window as drawn (DWM's extended
+/// frame bounds, without invisible resize borders).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowMoveParams {
+    pub id: u64,
+    pub rect: [i32; 4],
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowMoveResult {
+    pub rect: [i32; 4],
+}
+
+/// One app of `apps.list`. Every string is the guest's: untrusted.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GuestApp {
+    /// What `apps.icon` and `apps.launch` take: the app's AppUserModelID or path in the Start menu's apps folder.
+    pub id: String,
+    /// The name the Start menu shows, cut to [`crate::limits::WINDOW_MAX_TITLE`] characters.
+    pub name: String,
+}
+
+/// `apps.list` result: at most [`crate::limits::MAX_APPS`], by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppsList {
+    pub apps: Vec<GuestApp>,
+}
+
+/// `apps.icon` params: the app, and the icon's size in pixels (16 to 256).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppIconParams {
+    pub id: String,
+    pub size: u32,
+}
+
+/// `apps.icon` result: a PNG, base64 (at most [`crate::limits::MAX_STRING`] characters).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppIcon {
+    pub png: String,
+}
+
+/// `apps.launch` params: the app, and guest paths of files to open (each with its default app for now).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppLaunchParams {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
 }

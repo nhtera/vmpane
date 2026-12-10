@@ -13,6 +13,8 @@ public actor UDSAgentLink {
     private let hostVersion: String
     private var task: Task<Void, Never>?
     private var connection: AgentConnection?
+    /// Long enough for a guest whose session ended anyway to send `hello` first (it goes out on connecting).
+    static let nudgeDelay: Duration = .milliseconds(300)
 
     public init(socket: URL, hub: AgentHub, hostVersion: String) {
         self.socket = socket
@@ -20,9 +22,11 @@ public actor UDSAgentLink {
         self.hostVersion = hostVersion
     }
 
-    public func start() {
+    /// `guestCarriesOn`: the guest resumed from saved memory, so the first connection asks its agent to end the
+    /// old session at once (`AgentConnection.nudgeStaleSession`) instead of waiting for the agent's next heartbeat.
+    public func start(guestCarriesOn: Bool = false) {
         guard task == nil else { return }
-        task = Task { [weak self] in await self?.run() }
+        task = Task { [weak self] in await self?.run(nudge: guestCarriesOn) }
     }
 
     /// Stops reconnecting and closes the connection, whether or not the agent said hello.
@@ -33,7 +37,8 @@ public actor UDSAgentLink {
         connection = nil
     }
 
-    private func run() async {
+    private func run(nudge: Bool) async {
+        var nudge = nudge
         while !Task.isCancelled {
             await hub.waitOutBackoff()
             guard let fd = Self.connect(socket) else {
@@ -43,6 +48,13 @@ public actor UDSAgentLink {
             let connection = AgentConnection(fd: fd, hostVersion: hostVersion, portOutlivesConnections: true)
             self.connection = connection
             guard !Task.isCancelled else { break }
+            if nudge {
+                nudge = false
+                Task {
+                    try? await Task.sleep(for: Self.nudgeDelay)
+                    await connection.nudgeStaleSession()
+                }
+            }
             await hub.serve(connection, helloTimeout: nil)
             self.connection = nil
             try? await Task.sleep(for: .seconds(1))

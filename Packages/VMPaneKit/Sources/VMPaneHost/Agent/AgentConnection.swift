@@ -33,6 +33,7 @@ public actor AgentConnection {
     var nextID: Int64 = 1
     var nextHostStream: UInt32 = 1
     var clipboardNotices: [ContinuousClock.Instant] = []
+    var windowsNotices: [ContinuousClock.Instant] = []
     /// When the last bytes arrived, and whether reading is held back by a full stream (`watchIdle`).
     var lastReceived = ContinuousClock.now
     var readingPaused = false
@@ -141,6 +142,15 @@ public actor AgentConnection {
     public func setGuestPaused(_ paused: Bool) {
         guestPaused = paused
         if !paused { lastReceived = .now }
+    }
+
+    /// The host knows the guest carried on from saved memory (a resumed suspend, a restored live snapshot): its agent
+    /// still runs the session of the connection before, and would only learn otherwise from its next heartbeat (up to
+    /// five seconds). Asks it to say `hello` now, unless it already did. Only for a guest that carried on: an agent
+    /// that is saying `hello` takes an answer to no request as a broken connection, and starts again.
+    public func nudgeStaleSession() {
+        guard portOutlivesConnections, peer == nil, closeReason == nil else { return }
+        resetStaleSession()
     }
 
     func helloTimedOut() {

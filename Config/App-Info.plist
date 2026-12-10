@@ -26,6 +26,13 @@
   <key>SUAutomaticallyUpdate</key><false/>
   <key>SUAllowsAutomaticUpdates</key><false/>
   <key>NSLocalNetworkUsageDescription</key><string>VMPane connects to your virtual machines on this Mac’s virtual network to forward ports to them.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>app.vmpane.open</string>
+      <key>CFBundleURLSchemes</key><array><string>vmpane</string></array>
+    </dict>
+  </array>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

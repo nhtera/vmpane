@@ -55,6 +55,15 @@ What it can reach then:
 | `swtpm` | the user | `VMPaneQEMU/Sandbox/swtpm.sb` | its VM bundle (read; write only `current/aux/tpm`) and run directory; no network, no hypervisor |
 | helper (`VMPaneVM`) | the user | none (v2 hardening item) | everything the user can |
 
+- Seamless mode shows guest windows as Mac windows, so what Windows says about them is untrusted: window titles
+  (at most 256 characters, control characters dropped), positions, app names and icons. The agent may list at most
+  256 windows and 512 apps, and report window changes at most 30 times a second (more closes its connection). A
+  guest window is never drawn over the menu bar, and a crop shows only pixels from the guest's own display.
+- The Mac apps seamless mode writes for Windows apps (`~/Applications/VMPane Apps/`) are AppleScript applets
+  VMPane compiles itself, signed ad hoc: the guest supplies only a name (made a safe file name) and a PNG icon
+  (decoded and re-encoded). A stub only opens a `vmpane://open` link, and a link names a VM and an app id, never a
+  file: files reach Windows only when you hand them to a stub, which leaves their list where only VMPane reads it,
+  and only the app's own request copies them in.
 - QEMU is built HVF-only with a device allowlist (`qemu/SECURITY-DEVICES.md`): no TCG, no VNC, no
   remote block drivers. Its only entitlement is the hypervisor; library validation stays on (every
   library is signed with our Team ID).
