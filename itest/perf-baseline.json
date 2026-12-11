@@ -8,6 +8,8 @@
     "diskSnapshotS": 0.102,
     "windowsBootS": 25.239,
     "windowsIdleCPU": 1.9,
-    "helperFootprintMB": 44
+    "helperFootprintMB": 44,
+    "seamlessResumeToWindowS": 4,
+    "seamlessIdleCPU": 0.1
   }
 }
