@@ -306,19 +306,6 @@ public struct MCPConfig: ExtensibleFields {
     public static let knownKeys = Set(CodingKeys.allCases.map(\.rawValue))
 }
 
-public struct UIConfig: ExtensibleFields {
-    public enum CloseAction: String, Codable, Sendable { case keepRunning, suspend, stop }
-    public var closeAction: CloseAction
-    public var icon: String?
-    /// `window` or `seamless` (`showMode`); absent or anything else: `window`.
-    public var mode: String?
-    /// Seamless mode: minutes with no Windows app window before the VM suspends; absent: 15, 0: never.
-    public var idleSuspendMinutes: Int?
-
-    enum CodingKeys: String, CodingKey, CaseIterable { case closeAction, icon, mode, idleSuspendMinutes }
-    public static let knownKeys = Set(CodingKeys.allCases.map(\.rawValue))
-}
-
 /// A guest still being installed; removed from the config once the install is done.
 public struct InstallConfig: ExtensibleFields {
     /// macOS: absolute path of the restore image (`.ipsw`) to install from on first start.

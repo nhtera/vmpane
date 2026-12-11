@@ -64,6 +64,9 @@ pub mod method {
     pub const WINDOW_ACTIVATE: &str = "window.activate";
     /// Asks a window to close, as its close button does (the app may still ask to save) ([`cap::WINDOWS`]).
     pub const WINDOW_CLOSE: &str = "window.close";
+    /// Minimizes a window, as its minimize button does ([`cap::WINDOWS`]; agents from 2026-12-11 on: an older one
+    /// answers `methodNotFound`).
+    pub const WINDOW_MINIMIZE: &str = "window.minimize";
     /// Readies the desktop for seamless mode, or puts it back ([`cap::WINDOWS`]): the taskbar hidden, the work area
     /// where maximized windows go, transparency effects off (Mica draws the wallpaper into windows).
     pub const SHELL_SEAMLESS: &str = "shell.seamless";
@@ -779,7 +782,7 @@ pub struct WindowsChanged {
     pub covers: Option<Vec<[i32; 4]>>,
 }
 
-/// `window.activate` / `window.close` params.
+/// `window.activate` / `window.close` / `window.minimize` params.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowIdParams {

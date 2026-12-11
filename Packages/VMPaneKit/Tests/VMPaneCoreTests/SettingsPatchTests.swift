@@ -34,6 +34,7 @@ import Testing
     #expect(SettingsPatch.kind(of: "ui.closeAction") == .host)
     #expect(SettingsPatch.kind(of: "ui.mode") == .nextBoot)  // seamless mode: read when the VM starts
     #expect(SettingsPatch.kind(of: "ui.idleSuspendMinutes") == .nextBoot)
+    #expect(SettingsPatch.kind(of: "ui.pcKeysApps") == .host)  // seamless mode follows it at once
     #expect(SettingsPatch.kind(of: "clipboard.allowWithAgents") == .host)
     #expect(SettingsPatch.kind(of: "clipboard.mode") == .nextBoot)
     #expect(SettingsPatch.kind(of: "shares") == .live)

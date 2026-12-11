@@ -49,6 +49,7 @@ extension HelperDelegate {
         seamlessDock = SeamlessDock { id in Task { await controller.seamlessActivate(id) } }
         crops.onActivate = { id in Task { await controller.seamlessActivate(id) } }
         crops.onClose = { id in Task { await controller.seamlessClose(id) } }
+        crops.onMinimize = { id in Task { await controller.seamlessMinimize(id) } }
         // Clipboard sharing runs while a guest window is key, as it does while the VM window is.
         crops.onFocus = { focused in Task { await controller.windowFocusChanged(focused) } }
         crops.isTitleBar = { id, point in await controller.seamlessIsTitleBar(id, x: Int(point.x), y: Int(point.y)) }
@@ -65,11 +66,15 @@ extension HelperDelegate {
         seamlessLog.notice("seamless mode: asking for \(wanted.widthPx)x\(wanted.heightPx) at \(scale)x")
         Task {
             await controller.runSeamless(display: wanted) { model, _ in
+                let pcKeys = Set((await controller.currentConfig.ui.fields.pcKeysApps ?? []).map { $0.lowercased() })
                 await MainActor.run {
                     guard let guestSize = display.guestDisplaySize else { return }
                     let geometry = SeamlessGeometry(guestSize: guestSize, screen: screenFrame, backingScale: scale)
                     let shown = model.shown.compactMap { Self.seamlessWindow($0, on: geometry) }
-                    crops.show(shown, foreground: model.foreground, geometry: geometry)
+                    // Minimized ones too: their Mac windows wait in the Dock.
+                    let minimized = model.appWindows.filter { $0.state == .minimized }.map(Self.minimizedWindow)
+                    crops.pcKeysApps = pcKeys
+                    crops.show(shown + minimized, foreground: model.foreground, geometry: geometry)
                     self.seamlessDock?.windows = SeamlessDock.windows(of: model)
                     seamlessLog.debug(
                         "seamless update \(model.seq ?? 0): \(shown.count) windows, guest \(Int(guestSize.width))x\(Int(guestSize.height))")
@@ -81,13 +86,24 @@ extension HelperDelegate {
     /// The Mac side of a guest window: its part on the guest display (none: not shown), its kind.
     nonisolated static func seamlessWindow(_ window: AgentGuestWindow, on geometry: SeamlessGeometry) -> SeamlessWindow? {
         guard let frame = window.frame.flatMap(geometry.visiblePart) else { return nil }
-        let kind: SeamlessWindow.Kind =
-            switch window.kind {
-            case .normal, .unknown: .normal
-            case .dialog: .dialog
-            case .popup, .menu, .tooltip: .popup
-            }
-        return SeamlessWindow(id: window.id, pid: window.pid, rect: frame, title: window.title, kind: kind)
+        return SeamlessWindow(
+            id: window.id, pid: window.pid, app: window.app, rect: frame, title: window.title, kind: kind(window.kind),
+            owner: window.owner)
+    }
+
+    /// A window minimized in the guest (its rectangle is far off the display).
+    nonisolated static func minimizedWindow(_ window: AgentGuestWindow) -> SeamlessWindow {
+        SeamlessWindow(
+            id: window.id, pid: window.pid, app: window.app, rect: .zero, title: window.title, kind: kind(window.kind),
+            owner: window.owner, minimized: true)
+    }
+
+    nonisolated private static func kind(_ kind: AgentGuestWindow.Kind) -> SeamlessWindow.Kind {
+        switch kind {
+        case .normal, .unknown: .normal
+        case .dialog: .dialog
+        case .popup, .menu, .tooltip: .popup
+        }
     }
 }
 

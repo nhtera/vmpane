@@ -195,7 +195,8 @@ private func expectation(for result: Result<RPCMessage, AgentCodec.DecodeError>)
         AgentMethod.displaySet, AgentMethod.timeSet, AgentMethod.powerShutdown, AgentMethod.netAddrs,
         AgentMethod.portsListening, AgentMethod.fsFreeze, AgentMethod.fsThaw, AgentMethod.screenElements,
         AgentMethod.sessionState, AgentMethod.dragProbe, AgentMethod.inputIdle, AgentMethod.windowsList,
-        AgentMethod.windowsChanged, AgentMethod.windowActivate, AgentMethod.windowClose, AgentMethod.shellSeamless,
+        AgentMethod.windowsChanged, AgentMethod.windowActivate, AgentMethod.windowClose, AgentMethod.windowMinimize,
+        AgentMethod.shellSeamless,
         AgentMethod.inputText, AgentMethod.windowHitTest, AgentMethod.windowMove,
         AgentMethod.appsList, AgentMethod.appsIcon, AgentMethod.appsLaunch,
     ]

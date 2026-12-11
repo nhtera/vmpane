@@ -48,7 +48,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .general: ["name"]
         case .hardware: ["cpu.", "memory."]
-        case .display: ["display.", "ui.mode", "ui.idleSuspendMinutes"]
+        case .display: ["display.", "ui.mode", "ui.idleSuspendMinutes", "ui.pcKeysApps"]
         case .sharing: ["clipboard.mode", "clipboard.keepFormatting", "audio.", "shares"]
         case .agents: ["mcp.", "clipboard.allowWithAgents"]
         case .network: ["network."]

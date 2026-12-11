@@ -1262,7 +1262,7 @@
       "type": "object"
     },
     "WindowIdParams": {
-      "description": "`window.activate` / `window.close` params.",
+      "description": "`window.activate` / `window.close` / `window.minimize` params.",
       "properties": {
         "id": {
           "format": "uint64",
@@ -1873,6 +1873,17 @@
       },
       "result": {
         "$ref": "#/$defs/WindowHitTestResult"
+      }
+    },
+    "window.minimize": {
+      "cap": "windows",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/WindowIdParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
       }
     },
     "window.move": {

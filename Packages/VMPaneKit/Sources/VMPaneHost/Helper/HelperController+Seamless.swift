@@ -235,6 +235,11 @@ extension HelperController {
         await seamlessWindowCall(AgentMethod.windowClose, id)
     }
 
+    /// Minimizes a guest window (⌘M in its Mac window).
+    public func seamlessMinimize(_ id: UInt64) async {
+        await seamlessWindowCall(AgentMethod.windowMinimize, id)
+    }
+
     private func seamlessWindowCall(_ method: String, _ id: UInt64) async {
         guard let connection = await agentHub.connection else { return }
         do {

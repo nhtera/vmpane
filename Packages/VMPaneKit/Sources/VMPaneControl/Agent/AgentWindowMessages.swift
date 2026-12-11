@@ -11,6 +11,8 @@ extension AgentMethod {
     public static let windowsChanged = "windows.changed"
     public static let windowActivate = "window.activate"
     public static let windowClose = "window.close"
+    /// Minimizes a window (agents from 2026-12-11 on).
+    public static let windowMinimize = "window.minimize"
     /// Readies the guest desktop for seamless mode or puts it back (`AgentCap.windows`).
     public static let shellSeamless = "shell.seamless"
     /// Types text into the guest as characters (`AgentCap.inputText`): what a Mac input method composed.
