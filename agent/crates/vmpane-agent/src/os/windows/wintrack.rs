@@ -10,6 +10,7 @@ use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
 };
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
@@ -44,11 +45,15 @@ pub fn read_windows() -> (Vec<RawWindow>, Option<u64>) {
     // Forget processes no listed window belongs to any more (pids are reused), and windows that are gone.
     let mut seen = HashMap::new();
     let mut seen_windows = HashMap::new();
+    // The property stores are COM objects: COM on this (pool) thread for the look, undone after it, as
+    // `apps` does, so the thread is left as it was found (a thread kept in another mode breaks the next user).
+    // SAFETY: no pointers; a success is balanced by the uninitialize below.
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
     let windows = handles
         .into_iter()
         .map(|hwnd| {
             let mut window = read_window(hwnd, &mut names);
-            if window.visible && !window.cloaked {
+            if com && window.visible && !window.cloaked {
                 window.aumid = aumid(hwnd, &mut aumids);
             }
             seen.insert(window.pid, ());
@@ -58,6 +63,10 @@ pub fn read_windows() -> (Vec<RawWindow>, Option<u64>) {
         .collect();
     names.retain(|pid, _| seen.contains_key(pid));
     aumids.retain(|window, _| seen_windows.contains_key(window));
+    if com {
+        // SAFETY: balances the initialize above, on this thread; nothing COM made outlives the look.
+        unsafe { CoUninitialize() };
+    }
     // SAFETY: no arguments.
     let foreground = unsafe { GetForegroundWindow() };
     (windows, (!foreground.is_invalid()).then(|| id(foreground)))
@@ -95,8 +104,8 @@ fn aumid(hwnd: HWND, known: &mut HashMap<u64, ReadAumid>) -> Option<String> {
 /// The window's `System.AppUserModel.ID`, from its property store.
 fn read_aumid(hwnd: HWND) -> Option<String> {
     use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
-    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree};
     use windows::Win32::UI::Shell::PropertiesSystem::{
         IPropertyStore, SHGetPropertyStoreForWindow,
     };
@@ -105,14 +114,6 @@ fn read_aumid(hwnd: HWND) -> Option<String> {
         fmtid: windows_core::GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
         pid: 5,
     };
-    thread_local! {
-        // COM on this thread, once: the property store is a COM object (already initialized is fine too).
-        static COM: () = {
-            // SAFETY: no pointers; a thread with COM of another kind just keeps it.
-            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        };
-    }
-    COM.with(|_| ());
     // SAFETY: the handle is passed by value; the returned string is the caller's to free, freed here.
     unsafe {
         let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd).ok()?;

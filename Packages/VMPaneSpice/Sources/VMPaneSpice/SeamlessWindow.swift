@@ -80,6 +80,7 @@ extension SpiceDisplay {
             crops.attach(display)
         }
         window.orderOut(nil)
+        view.isPaused = true  // a hidden VM window draws nothing (its display link would run on)
         return crops
     }
 
@@ -91,6 +92,7 @@ extension SpiceDisplay {
         seamless = nil
         if let display, !desktopShown { display.addRenderer(renderer) }
         desktopShown = false
+        view.isPaused = false
     }
 
     /// Seamless mode: the whole Windows display in the VM window, titled `title` (its lock screen, a UAC prompt, the
@@ -101,6 +103,7 @@ extension SpiceDisplay {
             if shown { display.addRenderer(renderer) } else { display.removeRenderer(renderer) }
         }
         desktopShown = shown
+        view.isPaused = !shown
         if shown {
             window.title = title
             show()

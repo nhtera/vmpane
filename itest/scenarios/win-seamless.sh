@@ -70,7 +70,7 @@ scenario_run() {
     echo "$IT_SCENARIO: $(jq '.apps | length' <<<"$apps") apps listed, Mac apps written"
 
     # Notepad in a Mac window of its own.
-    it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$NOTEPAD" '{id: $id}')" >/dev/null || it_fail "launching Notepad failed" || return 1
+    out=$(it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$NOTEPAD" '{id: $id}')" 2>&1) || it_fail "launching Notepad failed: $out" || return 1
     it_wait_for 30 it_mac_windows Notepad >/dev/null ||
         it_fail "no Mac window for Notepad (windows: $(swift "$VMPANE_ROOT/itest/lib/windows_of.swift" "$pid" | tr '\n' ';'))" || return 1
     shown=$(it_mac_windows Notepad | head -1)
@@ -92,14 +92,15 @@ scenario_run() {
     it_wait_for 120 bash -c "/usr/bin/python3 '$VMPANE_ROOT/itest/lib/rpc.py' '$socket' vm.info | jq -e .suspended >/dev/null" ||
         it_fail "the VM did not suspend with no app open: $(it_rpc "$socket" vm.info | jq -c '{state, suspended}')" || return 1
     echo "$IT_SCENARIO: with no app open the VM suspended"
-    # Suspended, only the helper is left: its CPU over 10 s (percent of one core).
+    # Suspended, only the helper is left: its CPU over 30 s once the suspend settled (percent of one core).
+    sleep 10
     idle_cpu=$(/usr/bin/python3 - "$pid" <<'EOF'
 import subprocess, sys, time
 def cpu_seconds(pid):
     out = subprocess.run(["ps", "-o", "time=", "-p", pid], capture_output=True, text=True).stdout.strip()
     return sum(float(v) * 60 ** i for i, v in enumerate(reversed(out.split(":"))))
 before, start = cpu_seconds(sys.argv[1]), time.time()
-time.sleep(10)
+time.sleep(30)
 print(round((cpu_seconds(sys.argv[1]) - before) / (time.time() - start) * 100, 1))
 EOF
 )
