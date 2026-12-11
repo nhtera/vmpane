@@ -38,23 +38,85 @@ pub fn read_windows() -> (Vec<RawWindow>, Option<u64>) {
     let mut names = PROCESS_NAMES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // Forget processes no listed window belongs to any more (pids are reused).
+    let mut aumids = AUMIDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // Forget processes no listed window belongs to any more (pids are reused), and windows that are gone.
     let mut seen = HashMap::new();
+    let mut seen_windows = HashMap::new();
     let windows = handles
         .into_iter()
         .map(|hwnd| {
-            let window = read_window(hwnd, &mut names);
+            let mut window = read_window(hwnd, &mut names);
+            if window.visible && !window.cloaked {
+                window.aumid = aumid(hwnd, &mut aumids);
+            }
             seen.insert(window.pid, ());
+            seen_windows.insert(window.id, ());
             window
         })
         .collect();
     names.retain(|pid, _| seen.contains_key(pid));
+    aumids.retain(|window, _| seen_windows.contains_key(window));
     // SAFETY: no arguments.
     let foreground = unsafe { GetForegroundWindow() };
     (windows, (!foreground.is_invalid()).then(|| id(foreground)))
 }
 
 static PROCESS_NAMES: LazyLock<Mutex<HashMap<u32, String>>> = LazyLock::new(Mutex::default);
+
+/// Windows' AppUserModelIDs as last read, and when: one that has none yet is asked again a little later (a Store
+/// app's frame gets its id once the app is up).
+static AUMIDS: LazyLock<Mutex<HashMap<u64, ReadAumid>>> = LazyLock::new(Mutex::default);
+
+/// A window's AppUserModelID (none yet) and when it was read.
+type ReadAumid = (Option<String>, std::time::Instant);
+
+fn aumid(hwnd: HWND, known: &mut HashMap<u64, ReadAumid>) -> Option<String> {
+    let now = std::time::Instant::now();
+    match known.get(&id(hwnd)) {
+        Some((Some(found), _)) => return Some(found.clone()),
+        Some((None, when)) if now.duration_since(*when) < std::time::Duration::from_secs(2) => {
+            return None;
+        }
+        _ => {}
+    }
+    let found = read_aumid(hwnd);
+    known.insert(id(hwnd), (found.clone(), now));
+    found
+}
+
+/// The window's `System.AppUserModel.ID`, from its property store.
+fn read_aumid(hwnd: HWND) -> Option<String> {
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree};
+    use windows::Win32::UI::Shell::PropertiesSystem::{
+        IPropertyStore, SHGetPropertyStoreForWindow,
+    };
+    // propkey.h: PKEY_AppUserModel_ID.
+    const APP_USER_MODEL_ID: PROPERTYKEY = PROPERTYKEY {
+        fmtid: windows_core::GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+        pid: 5,
+    };
+    thread_local! {
+        // COM on this thread, once: the property store is a COM object (already initialized is fine too).
+        static COM: () = {
+            // SAFETY: no pointers; a thread with COM of another kind just keeps it.
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        };
+    }
+    COM.with(|_| ());
+    // SAFETY: the handle is passed by value; the returned string is the caller's to free, freed here.
+    unsafe {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd).ok()?;
+        let value = store.GetValue(&APP_USER_MODEL_ID).ok()?;
+        let text = PropVariantToStringAlloc(&value).ok()?;
+        let found = text.to_string().ok();
+        CoTaskMemFree(Some(text.0 as *const std::ffi::c_void));
+        found.filter(|aumid| !aumid.is_empty() && aumid.len() <= 1024)
+    }
+}
 
 unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
     // SAFETY: `lparam` is the `&mut Vec<HWND>` read_windows passed, alive during EnumWindows.
@@ -115,6 +177,7 @@ fn read_window(hwnd: HWND, names: &mut HashMap<u32, String>) -> RawWindow {
             ex_style: GetWindowLongW(hwnd, GWL_EXSTYLE) as u32,
             owner: owner.map(id),
             alpha: layered_alpha(hwnd),
+            aumid: None,
         }
     }
 }

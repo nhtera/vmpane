@@ -29,6 +29,10 @@ final class HelperDelegate: NSObject, NSApplicationDelegate {
     var prepared: PreparedBundle?
     /// Seamless mode: the guest's app windows, minimized ones too, for the Dock menu; nil outside seamless mode.
     @MainActor var seamlessDock: SeamlessDock?
+    /// Seamless mode: the Windows app in front, as the Dock icon, ⌘-Tab's icon and a menu of its own.
+    @MainActor var seamlessApp: SeamlessAppIdentity?
+    /// The VM's own Dock icon (its OS and state), shown when no Windows app is in front.
+    @MainActor var vmDockIcon: NSImage?
 
     static func main() {
         let arguments = HelperArguments(CommandLine.arguments)

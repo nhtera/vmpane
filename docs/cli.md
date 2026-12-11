@@ -31,6 +31,8 @@ SUBCOMMANDS:
   snapshot                Take, list, restore and delete a VM's snapshots.
   exec                    Run a command in a running VM (needs VMPane's guest
                           tools).
+  apps                    List and open a Windows VM's apps (the Start menu's
+                          All apps).
   cp                      Copy a file to or from a running VM: vmpane cp
                           file.txt ubuntu:/tmp/ or vmpane cp ubuntu:/etc/hosts .
   ssh                     ssh into a VM through its port forward to port 22.
@@ -278,6 +280,85 @@ OPTIONS:
   --cwd <cwd>             Working directory in the guest.
   --env <env>             An environment variable, NAME=value (repeatable).
   --timeout <timeout>     Kill the command after this many seconds.
+  --version               Show the version.
+  -h, --help              Show help information.
+
+```
+
+## vmpane apps
+
+```
+OVERVIEW: List and open a Windows VM's apps (the Start menu's All apps).
+
+USAGE: vmpane apps <subcommand>
+
+OPTIONS:
+  --version               Show the version.
+  -h, --help              Show help information.
+
+SUBCOMMANDS:
+  list                    List a Windows VM's apps (starts or resumes the VM
+                          when it is not running).
+  launch                  Open a Windows app: its windows come forward when it
+                          is open already (starts or resumes the VM).
+  open                    Open Mac files in a Windows app: they are copied into
+                          the VM first (an operator session only).
+
+  See 'vmpane help apps <subcommand>' for detailed help.
+```
+
+## vmpane apps list
+
+```
+OVERVIEW: List a Windows VM's apps (starts or resumes the VM when it is not
+running).
+
+USAGE: vmpane apps list <vm> [--json]
+
+ARGUMENTS:
+  <vm>                    The VM: its name, id or short id.
+
+OPTIONS:
+  --json                  Print JSON instead of text.
+  --version               Show the version.
+  -h, --help              Show help information.
+
+```
+
+## vmpane apps launch
+
+```
+OVERVIEW: Open a Windows app: its windows come forward when it is open already
+(starts or resumes the VM).
+
+USAGE: vmpane apps launch <vm> <app> [--json]
+
+ARGUMENTS:
+  <vm>                    The VM: its name, id or short id.
+  <app>                   The app: its name or id (vmpane apps list).
+
+OPTIONS:
+  --json                  Print JSON instead of text.
+  --version               Show the version.
+  -h, --help              Show help information.
+
+```
+
+## vmpane apps open
+
+```
+OVERVIEW: Open Mac files in a Windows app: they are copied into the VM first
+(an operator session only).
+
+USAGE: vmpane apps open <vm> <app> <files> ... [--json]
+
+ARGUMENTS:
+  <vm>                    The VM: its name, id or short id.
+  <app>                   The app: its name or id (vmpane apps list).
+  <files>                 Files on this Mac (at most 64).
+
+OPTIONS:
+  --json                  Print JSON instead of text.
   --version               Show the version.
   -h, --help              Show help information.
 
@@ -558,10 +639,13 @@ OPTIONS:
 ```
 OVERVIEW: Check VMPane's installation and running VMs.
 
-USAGE: vmpane doctor [--json]
+USAGE: vmpane doctor [--json] [--diagnostics <diagnostics>]
 
 OPTIONS:
   --json                  Print JSON instead of text.
+  --diagnostics <diagnostics>
+                          Also write a support bundle (zip) here: system info,
+                          these checks, VM settings and log tails.
   --version               Show the version.
   -h, --help              Show help information.
 

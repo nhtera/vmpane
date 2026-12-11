@@ -164,13 +164,28 @@ public struct AppStubWriter: Sendable {
         }
     }
 
-    /// The Mac apps there, by name: (Windows app id, name), for menus.
-    public func apps() -> [(id: String, name: String)] {
+    /// A Mac app there: its Windows app's id, its name and its icon (none: the applet's own).
+    public struct Stub: Sendable, Equatable {
+        public let id: String
+        public let name: String
+        public let icon: URL?
+    }
+
+    /// The Mac apps there, by name.
+    public func stubs() -> [Stub] {
         existing().map { id, app in
             let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
-            return (id, info?["CFBundleDisplayName"] as? String ?? app.deletingPathExtension().lastPathComponent)
+            let name = info?["CFBundleDisplayName"] as? String ?? app.deletingPathExtension().lastPathComponent
+            let icon = app.appendingPathComponent("Contents/Resources/applet.icns")
+            let custom = info?["CFBundleIconFile"] as? String == "applet" && FileManager.default.fileExists(atPath: icon.path)
+            return Stub(id: id, name: name, icon: custom ? icon : nil)
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The Mac apps there, by name: (Windows app id, name), for menus.
+    public func apps() -> [(id: String, name: String)] {
+        stubs().map { ($0.id, $0.name) }
     }
 
     /// Removes the stubs of apps the guest no longer has.

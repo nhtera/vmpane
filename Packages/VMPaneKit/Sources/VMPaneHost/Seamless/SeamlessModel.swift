@@ -65,6 +65,11 @@ public struct SeamlessModel: Equatable, Sendable {
         }
     }
 
+    /// App `appID`'s windows (`AgentGuestWindow.belongs(toApp:)`), top to bottom, minimized ones too.
+    public func windows(ofApp appID: String) -> [AgentGuestWindow] {
+        appWindows.filter { $0.belongs(toApp: appID) }
+    }
+
     /// The app windows the person can pick (the Dock menu), top to bottom: minimized ones too, no menus, tooltips or
     /// untitled windows.
     public var appWindows: [AgentGuestWindow] {

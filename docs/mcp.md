@@ -51,6 +51,7 @@ beyond this Mac) can only be changed in the app.
 | `vm_exec` | a command (`command` for a shell, or `argv`), `as` user or admin; output, exit code. `desktop: true` opens it on the signed-in user's screen instead and returns at once (GUI apps; the kill switch closes it, with everything it started) |
 | `vm_sign_in` | signs a VM at its login or lock screen in with the password its owner kept in VMPane (the agent never sees it); only with Let agents sign in on, and at Run commands or Full control after the person says yes |
 | `vm_file_push`, `vm_file_pull` | files between the VM and `~/VMPane Exchange/<vm>/` on the Mac (only there) |
+| `vm_apps` | a running Windows VM's apps (the Start menu's All apps: name and id), read-only |
 | `vm_snapshot_list`, `_create`, `_restore`, `_delete` | snapshots |
 | `vm_clipboard_get`, `vm_clipboard_set` | the clipboard's text (macOS and Windows guests with the guest tools) |
 

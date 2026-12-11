@@ -97,7 +97,10 @@ extension HelperDelegate {
         } onChange: {
             Task { @MainActor [weak self] in self?.followDockTile(model, os: os, custom: custom) }
         }
-        NSApp.applicationIconImage = DockIcon.image(os: os, state: state, custom: custom)
+        let icon = DockIcon.image(os: os, state: state, custom: custom)
+        vmDockIcon = icon
+        // Seamless mode shows the Windows app in front instead, while one is.
+        if seamlessApp?.app == nil { NSApp.applicationIconImage = icon }
         NSApp.dockTile.badgeLabel = DockIcon.badge(state)
     }
 

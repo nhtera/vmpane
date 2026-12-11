@@ -102,3 +102,26 @@ private func window(_ id: UInt64, _ rect: [Int32] = [10, 20, 300, 200], state: A
     #expect(model.appWindows.map(\.id) == [1, 2])
     #expect(model.shown.map(\.id) == [1, 3, 4])
 }
+
+/// An app opened again comes forward: its windows are found by the program's file name or the AppUserModelID.
+@Test func anAppsWindowsAreFoundByProgramOrAppUserModelID() throws {
+    let notepad = AgentGuestWindow(id: 1, app: "notepad.exe", title: "Untitled - Notepad", rect: [0, 0, 100, 100])
+    let calculator = AgentGuestWindow(
+        id: 2, app: "applicationframehost.exe", title: "Calculator", rect: [0, 0, 100, 100],
+        aumid: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")
+    let minimized = AgentGuestWindow(id: 3, app: "notepad.exe", title: "notes.txt - Notepad", rect: [0, 0, 1, 1], state: .minimized)
+    let menu = AgentGuestWindow(id: 4, app: "notepad.exe", title: "", rect: [0, 0, 10, 10], kind: .menu)
+    var model = SeamlessModel()
+    model.reset(AgentWindowsList(seq: 1, windows: [menu, calculator, minimized, notepad]))
+
+    #expect(model.windows(ofApp: "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\notepad.exe").map(\.id) == [3, 1])
+    #expect(model.windows(ofApp: "C:\\Windows\\NOTEPAD.EXE").map(\.id) == [3, 1])
+    #expect(model.windows(ofApp: "microsoft.windowscalculator_8wekyb3d8bbwe!app").map(\.id) == [2])
+    #expect(model.windows(ofApp: "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App").isEmpty)
+    #expect(model.windows(ofApp: "pad.exe").isEmpty)
+
+    // The id is the guest's: cleaned like a title.
+    let decoded = try JSONDecoder().decode(
+        AgentGuestWindow.self, from: Data(#"{"id":5,"rect":[0,0,1,1],"aumid":"App\u0007!Id"}"#.utf8))
+    #expect(decoded.aumid == "App!Id")
+}
