@@ -461,6 +461,25 @@ export function ClipboardMock({ className }: { className?: string }) {
   );
 }
 
+/** Seamless mode's settings: each Windows app in a Mac window, and when the VM suspends. */
+export function SeamlessMock({ className }: { className?: string }) {
+  const t = m.seamless;
+  return (
+    <Win className={className} title={`${t.title} · ${t.vm}`} label={t.label}>
+      <div className="body">
+        <div className="group">
+          {t.rows.map(([k, v]) => (
+            <div className="li" key={k}>
+              <span>{k}</span>
+              <span className="popup">{v}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Win>
+  );
+}
+
 // ---------- the guests ----------
 
 export function MacGuestMock({ className, decorative = false }: { className?: string; decorative?: boolean }) {

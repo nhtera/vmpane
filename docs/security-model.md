@@ -58,12 +58,23 @@ What it can reach then:
 - Seamless mode shows guest windows as Mac windows, so what Windows says about them is untrusted: window titles
   (at most 256 characters, control characters dropped), positions, app names and icons. The agent may list at most
   256 windows and 512 apps, and report window changes at most 30 times a second (more closes its connection). A
-  guest window is never drawn over the menu bar, and a crop shows only pixels from the guest's own display.
+  guest window is never drawn over the menu bar, and a crop shows only pixels from the guest's own display. The
+  helper's Dock icon and its app menu follow the Windows app in front, but take their name and icon from the Mac
+  app VMPane made for it, never from the window.
 - The Mac apps seamless mode writes for Windows apps (`~/Applications/VMPane Apps/`) are AppleScript applets
   VMPane compiles itself, signed ad hoc: the guest supplies only a name (made a safe file name) and a PNG icon
   (decoded and re-encoded). A stub only opens a `vmpane://open` link, and a link names a VM and an app id, never a
   file: files reach Windows only when you hand them to a stub, which leaves their list where only VMPane reads it,
   and only the app's own request copies them in.
+- What else seamless mode takes from the guest is untrusted too, and only ever decides what VMPane shows: a window's
+  AppUserModelID (cleaned and capped like a title) only picks which listed app a window belongs to (an app is
+  launched only by an id `apps.list` named), and the guest's "secure desktop" flag only shows the Windows display
+  in the VM window (the Dock icon bounces at most once a minute). Whether Windows is locked comes from the agent's
+  root service (`session.state`), which the signed-in user cannot set.
+- Opening a Windows app at the guest's lock or sign-in screen types the password kept for the VM, with the checks
+  `vm.signIn` makes (the root service's lock state, a password field found on the screen), and only for the
+  person's own request (the app, or an operator `vmpane` session): an agent's `vm.apps.launch` never signs in, and
+  only the app or an operator session may copy Mac files in (`vmpane apps open`).
 - QEMU is built HVF-only with a device allowlist (`qemu/SECURITY-DEVICES.md`): no TCG, no VNC, no
   remote block drivers. Its only entitlement is the hypervisor; library validation stays on (every
   library is signed with our Team ID).

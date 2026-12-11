@@ -4,6 +4,20 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+Windows apps on your Mac: in seamless mode a Windows VM shows each app in a Mac window of its own, in Launchpad and
+the Dock, and suspends itself when no app is open.
+
+### Added
+- **Seamless mode** for Windows VMs (Settings › Display › Windows apps): each Windows app in a Mac window, the taskbar
+  and desktop hidden, Windows' display sized to your Mac's displays at Retina pixels and spanning all of them. Every
+  Windows app gets a Mac app in Applications › VMPane Apps (Launchpad, Spotlight, the Dock, Finder's Open With);
+  opening one starts or resumes the VM, signs in with the password kept for it, and brings an app already open
+  forward. Dialogs ride on their window, ⌘W/⌘Q/⌘M close, quit and minimize to the Dock, other ⌘ shortcuts are Ctrl
+  (with a per-app list where ⌘ is the Windows key), Mac input methods type into Windows apps, and the clipboard
+  follows the window in front. Windows' lock screen and UAC prompts show in a "Windows needs you" window; Show
+  Windows Desktop shows the rest. The VM suspends after 15 minutes with no app open, giving back its free memory
+  first. See [Windows apps on your Mac](docs/seamless.md).
+- `vmpane apps list|launch|open` and the read-only MCP tool `vm_apps`.
 
 ## [1.0.0-beta.13]
 Omarchy, Arch Linux with the Hyprland desktop, joins the new-VM sheet: VMPane installs it for you from its own ISO

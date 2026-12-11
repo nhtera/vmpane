@@ -18,6 +18,7 @@ are the site's navigation, in order. A file not listed here is not published.
 | [macOS guests](guides/macos.md) | Apple's restore image, the install, guest tools, snapshots |
 | [Linux guests](guides/linux.md) | Ubuntu, Debian and Fedora from the catalog, Omarchy installed for you, your own arm64 ISO, shared folders |
 | [Windows guests](guides/windows.md) | Windows 11 on Arm from your ISO, set up with no clicks |
+| [Windows apps on your Mac](seamless.md) | Seamless mode: each Windows app in a Mac window, in Launchpad and the Dock |
 
 ## AI agents
 

@@ -1,8 +1,9 @@
 import CoreGraphics
 
 /// Where a guest window goes on the Mac and how its picture is cut from the guest display, in seamless mode. The guest
-/// display covers one Mac screen: guest pixel (0, 0) is the screen's top-left corner, and the guest's width spans the
-/// screen's width (at the screen's own pixels, one guest pixel is one backing pixel).
+/// display covers a Mac area (`span`: every display's bounding box, or the main display): guest pixel (0, 0) is the
+/// area's top-left corner, and the guest's width spans its width (one guest pixel is one backing pixel of the main
+/// display).
 ///
 /// Three spaces: guest pixels (origin top left, y down), Mac screen points (Cocoa, y up), and the crop view's drawable
 /// pixels, where CocoaSpice draws the whole guest display centred on the view plus `viewportOrigin`, scaled by
@@ -10,7 +11,7 @@ import CoreGraphics
 public struct SeamlessGeometry: Equatable, Sendable {
     /// The guest display, in pixels.
     public var guestSize: CGSize
-    /// The Mac screen the guest display covers (`NSScreen.frame`), in points.
+    /// The Mac area the guest display covers (a screen's `NSScreen.frame`, or all screens' bounding box), in points.
     public var screen: CGRect
     /// The screen's backing scale (2 on Retina).
     public var backingScale: CGFloat
@@ -81,5 +82,41 @@ public struct SeamlessGeometry: Equatable, Sendable {
         }
         let home = windowFrame(for: rect)
         return (nil, CGPoint(x: frame.minX - home.minX, y: frame.minY - home.minY))
+    }
+
+    /// The Mac area seamless mode's guest display covers: every display at once (their bounding box, in points, at
+    /// the main display's backing scale, so windows move between displays in Windows too), or the main display alone
+    /// when that would be more pixels than a guest display takes (`maxPixels`, at most `maxSide` a side).
+    public struct Span: Equatable, Sendable {
+        /// The area, in Mac points (Cocoa coordinates).
+        public var area: CGRect
+        public var backingScale: CGFloat
+        /// The guest display's size for it, in pixels (even).
+        public var pixels: CGSize
+
+        public init(area: CGRect, backingScale: CGFloat) {
+            self.area = area
+            self.backingScale = backingScale
+            func even(_ value: CGFloat) -> CGFloat { (value * backingScale / 2).rounded(.down) * 2 }
+            pixels = CGSize(width: even(area.width), height: even(area.height))
+        }
+    }
+
+    public static let maxSide: CGFloat = 8192
+    public static let maxPixels: CGFloat = 7680 * 4320
+
+    /// The span for `screens` (`NSScreen.frame`s), the main one (the menu bar's) first, at its `backingScale`.
+    public static func span(screens: [CGRect], backingScale: CGFloat) -> Span? {
+        guard let main = screens.first else { return nil }
+        let all = Span(area: screens.dropFirst().reduce(main) { $0.union($1) }, backingScale: backingScale)
+        let fits = all.pixels.width <= maxSide && all.pixels.height <= maxSide && all.pixels.width * all.pixels.height <= maxPixels
+        return fits ? all : Span(area: main, backingScale: backingScale)
+    }
+
+    /// The geometry for a guest display of `guestSize` under `span`, or under the main display alone (`mainScreen`)
+    /// when the guest did not take the span's size (a driver that refused it, a VM started before a display came).
+    public static func forGuest(_ guestSize: CGSize, span: Span, mainScreen: CGRect) -> SeamlessGeometry {
+        let matches = abs(guestSize.width - span.pixels.width) <= 2 && abs(guestSize.height - span.pixels.height) <= 2
+        return SeamlessGeometry(guestSize: guestSize, screen: matches ? span.area : mainScreen, backingScale: span.backingScale)
     }
 }
