@@ -72,3 +72,31 @@ private let cCode = 0x2E, shiftCode = 0x2A
     #expect(keys.key(macKeyCode: leftCommand, pressed: true) == [])
     #expect(keys.key(macKeyCode: leftCommand, pressed: false) == [.press(win), .release(win)])
 }
+
+/// A modifier held before VMPane had the keyboard (⌘ through ⌘-Tab, Shift over a click) comes with the next key.
+@Test func modifiersTheKeyComesWithAreSentWhenTheGuestMissedThem() throws {
+    var keys = SpiceKeyTranslator()
+    let control = SpiceKeyTranslator.control
+    // ⌘W with the ⌘ press never seen: Control goes down before the W, and up with ⌘ (no Start menu).
+    #expect(keys.sync(command: true, shift: false, control: false, option: false).isEmpty)
+    let wKey = try #require(SpiceKeyMap.scancode(forMacKeyCode: 13))
+    #expect(keys.key(macKeyCode: 13, pressed: true) == [.press(control), .press(wKey)])
+    #expect(keys.sync(command: false, shift: false, control: false, option: false) == [.release(control)])
+    // Shift-1 with the Shift press never seen: Shift first; once Shift is up, it is released.
+    let shift = try #require(SpiceKeyMap.scancode(forMacKeyCode: 56))
+    #expect(keys.sync(command: false, shift: true, control: false, option: false) == [.press(shift)])
+    #expect(keys.sync(command: false, shift: true, control: false, option: false).isEmpty)  // already down
+    #expect(keys.sync(command: false, shift: false, control: false, option: false) == [.release(shift)])
+    // Modifiers the guest was told about are left alone.
+    _ = keys.key(macKeyCode: 60, pressed: true)
+    #expect(keys.sync(command: false, shift: true, control: false, option: false).isEmpty)
+}
+
+/// With PC keys a missed ⌘ is the Windows key, held like any modifier.
+@Test func withPCKeysAMissedCommandIsTheWindowsKey() throws {
+    var keys = SpiceKeyTranslator()
+    keys.macShortcuts = false
+    let windows = try #require(SpiceKeyMap.scancode(forMacKeyCode: 55))
+    #expect(keys.sync(command: true, shift: false, control: false, option: false) == [.press(windows)])
+    #expect(keys.sync(command: false, shift: false, control: false, option: false) == [.release(windows)])
+}
