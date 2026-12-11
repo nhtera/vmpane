@@ -81,7 +81,13 @@ fn aumid(hwnd: HWND, known: &mut HashMap<u64, ReadAumid>) -> Option<String> {
         }
         _ => {}
     }
-    let found = read_aumid(hwnd);
+    // A packaged app's windows (Notepad, Terminal) often have none of their own: their process's is theirs.
+    let found = read_aumid(hwnd).or_else(|| {
+        let mut pid = 0u32;
+        // SAFETY: the handle by value, the pid into a local.
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        process_aumid(pid)
+    });
     known.insert(id(hwnd), (found.clone(), now));
     found
 }
@@ -205,6 +211,23 @@ fn text(read: impl FnOnce(&mut [u16]) -> i32) -> String {
 }
 
 /// `notepad.exe` for a pid, or empty when Windows will not say (a protected process).
+/// A packaged process's AppUserModelID (`GetApplicationUserModelId`); none for a plain desktop program.
+fn process_aumid(pid: u32) -> Option<String> {
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+    // SAFETY: the handle is closed once; the buffer is valid for the length passed.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let read = GetApplicationUserModelId(process, &mut len, Some(PWSTR(buf.as_mut_ptr())));
+        let _ = CloseHandle(process);
+        // The length counts the terminating null.
+        (read == ERROR_SUCCESS && len > 1)
+            .then(|| String::from_utf16_lossy(&buf[..(len as usize - 1).min(buf.len())]))
+    }
+}
+
 fn process_name(pid: u32) -> String {
     // SAFETY: the handle is closed once; the buffer is valid for its length.
     unsafe {
@@ -384,6 +407,27 @@ pub fn minimize(id: u64) -> std::io::Result<()> {
             WM_SYSCOMMAND,
             WPARAM(SC_MINIMIZE as usize),
             LPARAM(0),
+        )
+    }
+    .map_err(std::io::Error::other)
+}
+
+/// Puts the window at the bottom of the z-order, where it covers nothing, without activating, moving or sizing it.
+pub fn lower(id: u64) -> std::io::Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    };
+    let hwnd = live(id)?;
+    // SAFETY: the handle was just checked; no pointers.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            Some(HWND_BOTTOM),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
         )
     }
     .map_err(std::io::Error::other)

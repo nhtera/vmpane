@@ -67,6 +67,9 @@ pub mod method {
     /// Minimizes a window, as its minimize button does ([`cap::WINDOWS`]; agents from 2026-12-11 on: an older one
     /// answers `methodNotFound`).
     pub const WINDOW_MINIMIZE: &str = "window.minimize";
+    /// Puts a window at the bottom of the z-order without activating it ([`cap::WINDOWS`]; agents from 2026-12-11
+    /// on): seamless mode lowers windows whose Mac windows are on another Space, so they cover nothing shown.
+    pub const WINDOW_LOWER: &str = "window.lower";
     /// Readies the desktop for seamless mode, or puts it back ([`cap::WINDOWS`]): the taskbar hidden, the work area
     /// where maximized windows go, transparency effects off (Mica draws the wallpaper into windows).
     pub const SHELL_SEAMLESS: &str = "shell.seamless";
@@ -793,7 +796,7 @@ pub struct WindowsChanged {
     pub secure_desktop: Option<bool>,
 }
 
-/// `window.activate` / `window.close` / `window.minimize` params.
+/// `window.activate` / `window.close` / `window.minimize` / `window.lower` params.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowIdParams {

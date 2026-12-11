@@ -40,6 +40,9 @@ public final class SeamlessCrops {
     public var onActivate: ((UInt64) -> Void)?
     /// ⌘W in a guest window's Mac window: the guest should close that window, as its close button does.
     public var onClose: ((UInt64) -> Void)?
+    /// A guest window's Mac window is on a Space not shown now: the guest should put it below the others, so it
+    /// covers nothing in the pictures of the windows shown (they share one guest display).
+    public var onLower: ((UInt64) -> Void)?
     /// ⌘M in a guest window's Mac window: the guest should minimize that window (its Mac window then goes to the Dock).
     public var onMinimize: ((UInt64) -> Void)?
     /// Programs (`notepad.exe`, lowercase) whose windows take ⌘ as the Windows key and every ⌘-shortcut as it comes
@@ -69,6 +72,20 @@ public final class SeamlessCrops {
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.bringBackStranded() }
             })
+        // Another Space: the windows not on it go below in the guest.
+        observers.append(
+            NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.lowerOffSpace() }
+            })
+    }
+
+    private func lowerOffSpace() {
+        for id in order.reversed() {
+            guard let crop = crops[id], crop.window.isVisible, !crop.window.isOnActiveSpace, !crop.shown.minimized else { continue }
+            onLower?(id)
+        }
     }
 
     private func bringBackStranded() {
@@ -133,7 +150,10 @@ public final class SeamlessCrops {
     /// Closes every window.
     public func stop() {
         for (id, crop) in crops { remove(crop, id: id) }
-        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
         observers.removeAll()
         order = []
     }

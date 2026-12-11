@@ -176,7 +176,7 @@ extension HelperController {
         }
     }
 
-    func seamlessSetDisplay(_ display: SeamlessDisplay) async -> AgentDisplaySetResult? {
+    public func seamlessSetDisplay(_ display: SeamlessDisplay) async -> AgentDisplaySetResult? {
         guard let connection = await agentHub.connection else { return nil }
         let params = AgentDisplaySetParams(widthPx: display.widthPx, heightPx: display.heightPx, scale: display.scale)
         do {
@@ -279,6 +279,11 @@ extension HelperController {
     /// Minimizes a guest window (⌘M in its Mac window).
     public func seamlessMinimize(_ id: UInt64) async {
         await seamlessWindowCall(AgentMethod.windowMinimize, id)
+    }
+
+    /// Puts a guest window at the bottom of the guest's z-order (its Mac window is on another Space).
+    public func seamlessLower(_ id: UInt64) async {
+        await seamlessWindowCall(AgentMethod.windowLower, id)
     }
 
     /// Closes every window of guest process `pid` (⌘Q, Quit in its app menu), as quitting a Mac app closes its windows.

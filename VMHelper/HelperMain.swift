@@ -35,6 +35,9 @@ final class HelperDelegate: NSObject, NSApplicationDelegate {
     @MainActor var vmDockIcon: NSImage?
     /// Seamless mode: why the Windows desktop shows (the person asked, or Windows waits for them), if it does.
     @MainActor var seamlessDesktopReason: SeamlessDesktopReason?
+    /// Seamless mode: the Mac area the guest display covers (every display, or the main one), and the main display.
+    @MainActor var seamlessSpan: SeamlessGeometry.Span?
+    @MainActor var seamlessMainScreen: CGRect = .zero
 
     static func main() {
         let arguments = HelperArguments(CommandLine.arguments)

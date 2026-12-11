@@ -13,6 +13,8 @@ extension AgentMethod {
     public static let windowClose = "window.close"
     /// Minimizes a window (agents from 2026-12-11 on).
     public static let windowMinimize = "window.minimize"
+    /// Puts a window at the bottom of the z-order (agents from 2026-12-11 on).
+    public static let windowLower = "window.lower"
     /// Readies the guest desktop for seamless mode or puts it back (`AgentCap.windows`).
     public static let shellSeamless = "shell.seamless"
     /// Types text into the guest as characters (`AgentCap.inputText`): what a Mac input method composed.

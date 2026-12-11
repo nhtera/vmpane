@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { REDUCED_MOTION, useMediaQuery } from "./hooks/use-media-query";
 import { Icon } from "@/components/site/icons";
 import { landing } from "@/content/landing";
-import { ClipboardMock, ImportMock, PortsMock, SharingMock, SnapshotsMock, Win } from "./mocks";
+import { ClipboardMock, ImportMock, PortsMock, SeamlessMock, SharingMock, SnapshotsMock, Win } from "./mocks";
 import { TwoTone } from "./two-tone";
 
 const t = landing.features;
@@ -15,6 +15,7 @@ const SCENES: Record<Scene, ReactNode> = {
   sharing: <SharingMock />,
   import: <ImportMock />,
   clipboard: <ClipboardMock />,
+  seamless: <SeamlessMock />,
 };
 
 /**

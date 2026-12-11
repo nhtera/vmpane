@@ -1,7 +1,8 @@
 # Seamless mode on a Windows 11 ARM guest (ui.mode seamless): the helper hides the Windows desktop and shows each
 # app window in a Mac window of its own. Checks: the agent lists the Start menu's apps and VMPane writes a Mac app
 # (stub) for each, in a test folder (VMPANE_SEAMLESS_APPS_DIR), never ~/Applications; launching Notepad shows a
-# Mac window titled like it, owned by the helper, at the guest window's size in points; closing it leaves the VM
+# Mac window titled like it, owned by the helper, at the guest window's size in points; opening it again brings
+# that window forward (no second Notepad); closing it leaves the VM
 # with no app, and the VM suspends after its idle limit (ui.idleSuspendMinutes 1); started again from that saved
 # state, Notepad's window shows within 20 s of the start.
 # Needs a signed-in user (the scenario turns on automatic sign-in, as clipboard-windows does) and an agent with the
@@ -76,6 +77,13 @@ scenario_run() {
     [[ ${shown%% *} =~ ^([0-9]+)x([0-9]+)$ ]] && ((BASH_REMATCH[1] >= 200 && BASH_REMATCH[2] >= 150)) ||
         it_fail "Notepad's Mac window is $shown" || return 1
     echo "$IT_SCENARIO: Notepad shows as a Mac window ($shown)"
+
+    # Opened again (a Dock click on its Mac app): the window comes forward, no second Notepad starts.
+    out=$(it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$NOTEPAD" '{id: $id}')") || it_fail "opening Notepad again failed" || return 1
+    jq -e '.raised == true' <<<"$out" >/dev/null || it_fail "opening Notepad again did not bring it forward: $out" || return 1
+    sleep 3
+    (($(it_mac_windows Notepad | wc -l) == 1)) || it_fail "opening Notepad again made another window" || return 1
+    echo "$IT_SCENARIO: opened again, Notepad came forward"
 
     # No app open: the VM suspends after its idle limit (1 minute, checked every few seconds).
     it_agent_exec 'taskkill /IM notepad.exe /F' >/dev/null 2>&1

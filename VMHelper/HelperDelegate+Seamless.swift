@@ -33,15 +33,8 @@ extension HelperDelegate {
     }
 
     @MainActor func startSeamless(_ controller: HelperController, display: SpiceDisplay) {
-        guard let screen = NSScreen.main else { return }
-        let scale = screen.backingScaleFactor
-        let pixels = CGSize(width: screen.frame.width * scale, height: screen.frame.height * scale)
-        // Maximized guest windows fill the part of the screen Mac windows may use: below the menu bar, beside the Dock.
-        let workArea = SeamlessGeometry(guestSize: pixels, screen: screen.frame, backingScale: scale)
-            .guestRect(for: screen.visibleFrame).integral
-        let wanted = HelperController.SeamlessDisplay(
-            widthPx: UInt32(pixels.width), heightPx: UInt32(pixels.height), scale: Double(scale), workArea: workArea)
-        Task { _ = await controller.seamlessPrepareConfig(widthPx: Int(pixels.width), heightPx: Int(pixels.height)) }
+        guard let wanted = seamlessDisplayWanted() else { return }
+        Task { _ = await controller.seamlessPrepareConfig(widthPx: Int(wanted.widthPx), heightPx: Int(wanted.heightPx)) }
         // Guest apps are apps the person switches to: the helper is a regular app (Dock, ⌘-Tab) while they show.
         NSApp.setActivationPolicy(.regular)
         let crops = display.beginSeamless()
@@ -52,16 +45,16 @@ extension HelperDelegate {
             minimize: { id in Task { await controller.seamlessMinimize(id) } },
             quit: { pid in Task { await controller.seamlessQuit(pid: pid) } })
         Self.wire(crops, to: controller)
-        seamlessLog.notice("seamless mode: asking for \(wanted.widthPx)x\(wanted.heightPx) at \(scale)x")
-        let screenFrame = screen.frame
+        followDisplays(controller)
+        seamlessLog.notice("seamless mode: asking for \(wanted.widthPx)x\(wanted.heightPx) at \(wanted.scale)x")
         Task {
             await controller.runSeamless(
                 display: wanted,
                 update: { model, _ in
                     let pcKeys = Set((await controller.currentConfig.ui.fields.pcKeysApps ?? []).map { $0.lowercased() })
                     await MainActor.run {
-                        guard let guestSize = display.guestDisplaySize else { return }
-                        let geometry = SeamlessGeometry(guestSize: guestSize, screen: screenFrame, backingScale: scale)
+                        guard let guestSize = display.guestDisplaySize, let span = self.seamlessSpan else { return }
+                        let geometry = SeamlessGeometry.forGuest(guestSize, span: span, mainScreen: self.seamlessMainScreen)
                         self.showSeamless(model, in: crops, geometry: geometry, pcKeys: pcKeys, controller)
                     }
                 },
@@ -92,6 +85,7 @@ extension HelperDelegate {
         crops.onActivate = { id in Task { await controller.seamlessActivate(id) } }
         crops.onClose = { id in Task { await controller.seamlessClose(id) } }
         crops.onMinimize = { id in Task { await controller.seamlessMinimize(id) } }
+        crops.onLower = { id in Task { await controller.seamlessLower(id) } }
         // Clipboard sharing runs while a guest window is key, as it does while the VM window is.
         crops.onFocus = { focused in Task { await controller.windowFocusChanged(focused) } }
         crops.isTitleBar = { id, point in await controller.seamlessIsTitleBar(id, x: Int(point.x), y: Int(point.y)) }
@@ -105,6 +99,41 @@ extension HelperDelegate {
             }
         }
     }
+
+    /// The guest display seamless mode wants: every Mac display's area (`SeamlessGeometry.span`), or the main
+    /// display's, at the main display's backing scale (one guest pixel per Retina pixel, text at Mac size). Maximized
+    /// guest windows fill the part of the main display Mac windows may use: below the menu bar, beside the Dock.
+    @MainActor private func seamlessDisplayWanted() -> HelperController.SeamlessDisplay? {
+        guard let main = NSScreen.screens.first else { return nil }
+        let scale = main.backingScaleFactor
+        guard let span = SeamlessGeometry.span(screens: NSScreen.screens.map(\.frame), backingScale: scale) else { return nil }
+        seamlessSpan = span
+        seamlessMainScreen = main.frame
+        let workArea = SeamlessGeometry(guestSize: span.pixels, screen: span.area, backingScale: scale)
+            .guestRect(for: main.visibleFrame).integral
+        return HelperController.SeamlessDisplay(
+            widthPx: UInt32(span.pixels.width), heightPx: UInt32(span.pixels.height), scale: Double(scale), workArea: workArea)
+    }
+
+    /// A display plugged in, unplugged or rearranged: the guest display follows (now, and from the next start).
+    @MainActor private func followDisplays(_ controller: HelperController) {
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                let before = self?.seamlessSpan
+                guard let self, let wanted = self.seamlessDisplayWanted(), self.seamlessSpan != before else { return }
+                seamlessLog.notice("seamless mode: the displays changed: asking for \(wanted.widthPx)x\(wanted.heightPx)")
+                Task {
+                    _ = await controller.seamlessPrepareConfig(widthPx: Int(wanted.widthPx), heightPx: Int(wanted.heightPx))
+                    _ = await controller.seamlessSetDisplay(wanted)
+                    await controller.seamlessShell(enabled: true, workArea: wanted.workArea)
+                }
+            }
+        }
+    }
+
+    @MainActor private static var lastBounce = Date.distantPast
 
     /// Windows waits for the person (or no longer does): the desktop shows, or goes once it showed for that.
     @MainActor private func followNeedsYou(_ needed: Bool, display: SpiceDisplay) {
@@ -123,7 +152,11 @@ extension HelperDelegate {
         let name = windowModel?.name ?? display.window.title
         if seamlessDesktopReason != .asked { seamlessDesktopReason = reason }
         display.showDesktop(true, title: reason == .needsYou ? "Windows needs you — \(name)" : "\(name) — Windows desktop")
-        if reason == .needsYou { NSApp.requestUserAttention(.criticalRequest) }
+        // Once a minute at most: the guest says when it waits, and could say it again and again.
+        if reason == .needsYou, Date().timeIntervalSince(Self.lastBounce) > 60 {
+            Self.lastBounce = Date()
+            NSApp.requestUserAttention(.criticalRequest)
+        }
     }
 
     /// The Windows app in front as the helper's icon and app menu (`SeamlessAppIdentity`), once its Mac app is known.
