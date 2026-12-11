@@ -347,6 +347,19 @@ pub async fn close(params: WindowIdParams) -> Result<Reply, ErrorObject> {
     }
 }
 
+/// Session helper: `window.minimize`.
+pub async fn minimize(params: WindowIdParams) -> Result<Reply, ErrorObject> {
+    #[cfg(windows)]
+    {
+        serve::blocking(move || crate::os::wintrack::minimize(params.id)).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = params;
+        Err(unsupported("window.minimize"))
+    }
+}
+
 /// `WM_NCHITTEST`'s answer as a window part (winuser.h `HT*`).
 pub fn area(hit: isize) -> WindowArea {
     match hit {

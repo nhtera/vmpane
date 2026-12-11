@@ -18,8 +18,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, EnumWindows, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
     GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW,
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, MSG,
-    PostMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow, TranslateMessage,
-    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE,
+    PostMessageW, SC_MINIMIZE, SW_RESTORE, SetForegroundWindow, ShowWindow, TranslateMessage,
+    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE, WM_SYSCOMMAND,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -291,6 +291,21 @@ pub fn close(id: u64) -> std::io::Result<()> {
     // SAFETY: a posted message carries no pointers.
     unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) }
         .map_err(std::io::Error::other)
+}
+
+/// Minimizes the window, as its minimize button does (the app hears `SC_MINIMIZE` and may refuse, as it may there).
+pub fn minimize(id: u64) -> std::io::Result<()> {
+    let hwnd = live(id)?;
+    // SAFETY: a posted message carries no pointers.
+    unsafe {
+        PostMessageW(
+            Some(hwnd),
+            WM_SYSCOMMAND,
+            WPARAM(SC_MINIMIZE as usize),
+            LPARAM(0),
+        )
+    }
+    .map_err(std::io::Error::other)
 }
 
 fn live(id: u64) -> std::io::Result<HWND> {
