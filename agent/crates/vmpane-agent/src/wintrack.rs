@@ -57,6 +57,8 @@ pub struct RawWindow {
     pub owner: Option<u64>,
     /// A layered window's constant opacity (`LWA_ALPHA`), when it has one.
     pub alpha: Option<u8>,
+    /// Its AppUserModelID: the app it is on the taskbar (a Store app's, or one a program set for itself).
+    pub aumid: Option<String>,
 }
 
 /// The shell's own windows: the taskbar, the desktop, and the Start menu, search and notification flyouts. The Mac
@@ -126,6 +128,11 @@ pub fn classify(raw: &RawWindow, own_pid: u32) -> Option<GuestWindow> {
         state,
         owner: raw.owner,
         topmost: raw.ex_style & style::WS_EX_TOPMOST != 0,
+        aumid: raw
+            .aumid
+            .as_deref()
+            .map(cut)
+            .filter(|aumid| !aumid.is_empty()),
     })
 }
 
@@ -626,6 +633,24 @@ mod tests {
         assert_eq!(shown.kind, WindowKind::Normal);
         assert_eq!(shown.state, WindowState::Normal);
         assert_eq!(shown.rect, [10, 20, 800, 600]);
+    }
+
+    #[test]
+    fn a_windows_app_user_model_id_goes_with_it() {
+        let calculator = RawWindow {
+            aumid: Some("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".into()),
+            ..app(1, "Calculator")
+        };
+        let shown = classify(&calculator, 7).expect("shown");
+        assert_eq!(
+            shown.aumid.as_deref(),
+            Some("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")
+        );
+        let blank = RawWindow {
+            aumid: Some("\n".into()),
+            ..app(1, "Untitled")
+        };
+        assert_eq!(classify(&blank, 7).expect("shown").aumid, None);
     }
 
     #[test]

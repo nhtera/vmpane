@@ -35,6 +35,8 @@ extension HelperController {
     /// sends no changes until it is asked for the list.
     static let seamlessRelist: Duration = .seconds(6)
     static let seamlessTick: Duration = .seconds(2)
+    /// How often the guest's apps are listed again for their Mac apps (an app installed or removed meanwhile).
+    static let seamlessAppsRefresh: Duration = .seconds(300)
 
     /// Runs seamless mode until cancelled: on each agent connection sets the display (`display`, when given), lists the
     /// windows, then applies their changes, calling `update` with the model after each (an empty one while no agent
@@ -42,21 +44,17 @@ extension HelperController {
     public func runSeamless(
         display: SeamlessDisplay?, update: @escaping @Sendable (SeamlessModel, AgentDisplaySetResult?) async -> Void
     ) async {
-        var model = SeamlessModel()
         var shownDisplay: AgentDisplaySetResult?
         var connected = await agentHub.status.peer?.hello.caps?.contains(AgentCap.windows) == true
         var listed = false
         var quietTicks = 0
         var idle = SeamlessIdle(limit: .seconds(60 * (config.ui.fields.idleSuspendMinutes ?? 15)))
-        let continuation = seamlessEvents.continuation
-        let ticker = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: Self.seamlessTick)
-                continuation.yield(.tick)
-            }
+        var appsListed = ContinuousClock.now
+        let ticker = seamlessTicker()
+        defer {
+            ticker.cancel()
+            seamlessWindows = SeamlessModel()
         }
-        defer { ticker.cancel() }
-        continuation.yield(.tick)
         for await event in seamlessEvents.stream {
             switch event {
             case .connected:
@@ -66,29 +64,50 @@ extension HelperController {
             case .disconnected:
                 connected = false
                 listed = false
-                model = SeamlessModel()
-                await update(model, nil)
+                seamlessWindows = SeamlessModel()
+                await update(seamlessWindows, nil)
             case .changed(let changed):
                 quietTicks = 0
-                if model.apply(changed) == .applied {
-                    await update(model, shownDisplay)
+                if seamlessWindows.apply(changed) == .applied {
+                    await update(seamlessWindows, shownDisplay)
                 } else {
                     listed = false
                 }
             case .tick:
                 quietTicks += 1
                 if Self.seamlessTick * quietTicks >= Self.seamlessRelist { listed = false }
-                await seamlessIdleCheck(&idle, windows: connected ? model.shown.count : 0)
+                await seamlessIdleCheck(&idle, windows: connected ? seamlessWindows.shown.count : 0)
+                if connected, shownDisplay != nil { appsListed = seamlessRefreshApps(listedAt: appsListed) }
             }
             guard connected, !listed else { continue }
             if let display, shownDisplay == nil { shownDisplay = await seamlessPrepare(display) }
             if let list = await seamlessList() {
-                model.reset(list)
+                seamlessWindows.reset(list)
                 listed = true
                 quietTicks = 0
-                await update(model, shownDisplay)
+                await update(seamlessWindows, shownDisplay)
             }
         }
+    }
+
+    /// `.tick` every `seamlessTick`, the first at once, until cancelled.
+    private func seamlessTicker() -> Task<Void, Never> {
+        let continuation = seamlessEvents.continuation
+        continuation.yield(.tick)
+        return Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.seamlessTick)
+                continuation.yield(.tick)
+            }
+        }
+    }
+
+    /// Apps installed or removed in the guest get or lose their Mac app: the apps are listed again every
+    /// `seamlessAppsRefresh`. Answers when they were last listed.
+    private func seamlessRefreshApps(listedAt last: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        guard ContinuousClock.now - last >= Self.seamlessAppsRefresh else { return last }
+        Task { await self.refreshAppStubs() }
+        return .now
     }
 
     /// Suspends the VM once nothing was shown or at work in it for the idle limit (`ui.idleSuspendMinutes`, 0: never):
@@ -238,6 +257,12 @@ extension HelperController {
     /// Minimizes a guest window (⌘M in its Mac window).
     public func seamlessMinimize(_ id: UInt64) async {
         await seamlessWindowCall(AgentMethod.windowMinimize, id)
+    }
+
+    /// Closes every window of guest process `pid` (⌘Q, Quit in its app menu), as quitting a Mac app closes its windows.
+    public func seamlessQuit(pid: UInt32) async {
+        guard pid != 0 else { return }
+        for window in seamlessWindows.appWindows where window.pid == pid { await seamlessClose(window.id) }
     }
 
     private func seamlessWindowCall(_ method: String, _ id: UInt64) async {

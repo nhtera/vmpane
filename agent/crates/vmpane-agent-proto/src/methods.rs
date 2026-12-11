@@ -740,6 +740,10 @@ pub struct GuestWindow {
     /// Kept above other windows (`WS_EX_TOPMOST`).
     #[serde(default)]
     pub topmost: bool,
+    /// The AppUserModelID the taskbar knows the window by (a Store app's, or one a program set for itself), cut
+    /// like the title: which of `apps.list`'s apps it belongs to, with the program's file name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aumid: Option<String>,
 }
 
 /// `windows.list` result.

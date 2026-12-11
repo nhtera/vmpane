@@ -688,6 +688,13 @@
           "description": "The program's file name (`notepad.exe`), lowercase.",
           "type": "string"
         },
+        "aumid": {
+          "description": "The AppUserModelID the taskbar knows the window by (a Store app's, or one a program set for itself), cut\nlike the title: which of `apps.list`'s apps it belongs to, with the program's file name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "class": {
           "description": "The window class (`Notepad`, `#32768` for menus), cut like the title.",
           "type": "string"

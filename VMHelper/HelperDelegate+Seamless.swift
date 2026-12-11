@@ -47,6 +47,11 @@ extension HelperDelegate {
         NSApp.setActivationPolicy(.regular)
         let crops = display.beginSeamless()
         seamlessDock = SeamlessDock { id in Task { await controller.seamlessActivate(id) } }
+        seamlessApp = SeamlessAppIdentity(
+            vmIcon: { [weak self] in self?.vmDockIcon },
+            close: { id in Task { await controller.seamlessClose(id) } },
+            minimize: { id in Task { await controller.seamlessMinimize(id) } },
+            quit: { pid in Task { await controller.seamlessQuit(pid: pid) } })
         crops.onActivate = { id in Task { await controller.seamlessActivate(id) } }
         crops.onClose = { id in Task { await controller.seamlessClose(id) } }
         crops.onMinimize = { id in Task { await controller.seamlessMinimize(id) } }
@@ -76,10 +81,26 @@ extension HelperDelegate {
                     crops.pcKeysApps = pcKeys
                     crops.show(shown + minimized, foreground: model.foreground, geometry: geometry)
                     self.seamlessDock?.windows = SeamlessDock.windows(of: model)
+                    self.followFrontApp(model, controller)
                     seamlessLog.debug(
                         "seamless update \(model.seq ?? 0): \(shown.count) windows, guest \(Int(guestSize.width))x\(Int(guestSize.height))")
                 }
             }
+        }
+    }
+
+    /// The Windows app in front as the helper's icon and app menu (`SeamlessAppIdentity`), once its Mac app is known.
+    @MainActor private func followFrontApp(_ model: SeamlessModel, _ controller: HelperController) {
+        guard let identity = seamlessApp else { return }
+        guard let id = model.foreground, let window = model.windows[id], window.kind != .menu, window.kind != .tooltip else {
+            if model.foreground == nil { identity.show(nil) }
+            return
+        }
+        if let app = identity.app, app.window == id || app.pid == window.pid && app.pid != 0 { return }
+        Task {
+            let stub = await controller.seamlessAppStub(forWindow: id)
+            let icon = stub?.icon.flatMap { NSImage(contentsOf: $0) }
+            identity.show(stub.map { .init(name: $0.name, icon: icon, window: id, pid: window.pid) })
         }
     }
 
@@ -126,5 +147,56 @@ final class SeamlessDock {
 
     nonisolated static func windows(of model: SeamlessModel) -> [Window] {
         model.appWindows.map { Window(id: $0.id, title: $0.title, minimized: $0.state == .minimized) }
+    }
+}
+
+/// Seamless mode's one ⌘-Tab entry per VM, made to say which Windows app is in front: the helper's Dock and ⌘-Tab icon
+/// becomes that app's (its Mac app's icon), and a menu named after it follows the app menu, with its window's Close
+/// and Minimize and the app's Quit (the keys work without it: the guest window's view takes them first).
+@MainActor
+final class SeamlessAppIdentity {
+    struct App: Equatable {
+        let name: String
+        let icon: NSImage?
+        /// The guest window in front and its process.
+        let window: UInt64
+        let pid: UInt32
+    }
+
+    private(set) var app: App?
+    private var item: NSMenuItem?
+    private let vmIcon: () -> NSImage?
+    private let close: (UInt64) -> Void
+    private let minimize: (UInt64) -> Void
+    private let quit: (UInt32) -> Void
+
+    init(
+        vmIcon: @escaping () -> NSImage?, close: @escaping (UInt64) -> Void, minimize: @escaping (UInt64) -> Void,
+        quit: @escaping (UInt32) -> Void
+    ) {
+        self.vmIcon = vmIcon
+        self.close = close
+        self.minimize = minimize
+        self.quit = quit
+    }
+
+    /// Shows `app` (nil: no Windows app in front: the VM's own icon, no app menu).
+    func show(_ app: App?) {
+        guard app != self.app else { return }
+        self.app = app
+        NSApp.applicationIconImage = app?.icon ?? vmIcon()
+        guard let main = NSApp.mainMenu else { return }
+        if let item, main.items.contains(item) { main.removeItem(item) }
+        item = nil
+        guard let app else { return }
+        let menu = NSMenu(title: app.name)
+        menu.addItem(DockMenuItem(title: "Close Window") { [weak self] in self?.close(app.window) })
+        menu.addItem(DockMenuItem(title: "Minimize") { [weak self] in self?.minimize(app.window) })
+        menu.addItem(.separator())
+        menu.addItem(DockMenuItem(title: "Quit \(app.name)") { [weak self] in self?.quit(app.pid) })
+        let holder = NSMenuItem(title: app.name, action: nil, keyEquivalent: "")
+        holder.submenu = menu
+        main.insertItem(holder, at: min(1, main.items.count))
+        item = holder
     }
 }

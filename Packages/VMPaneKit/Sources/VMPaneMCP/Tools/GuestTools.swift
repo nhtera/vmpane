@@ -8,7 +8,23 @@ enum GuestTools {
     static let outputCap = 256 << 10
 
     static func all(_ access: VMAccess, exchange: URL) -> [Tool] {
-        [exec(access), push(access, exchange: exchange), pull(access, exchange: exchange)]
+        [exec(access), push(access, exchange: exchange), pull(access, exchange: exchange), apps(access)]
+    }
+
+    /// A Windows VM's apps, read-only: what `vm_exec desktop` can open by name.
+    static func apps(_ access: VMAccess) -> Tool {
+        Tool(
+            "vm_apps",
+            "The apps of a running Windows VM, as its Start menu's All apps lists them (desktop programs and Store apps), "
+                + "with the ids Windows knows them by.",
+            schema: Schema.object(["vm": Schema.vm], required: ["vm"]), annotations: VMTools.readOnly
+        ) { args, _ in
+            let vm = try args.string("vm")
+            let result = try await access.call(vm, .vmAppsList, [:], launching: false, timeout: .seconds(120))
+            guard case .array(let apps)? = result["apps"] else { return ToolResult(text: "no apps", structured: result) }
+            let lines = apps.map { app in "\(app["name"]?.stringValue ?? "?"): \(app["id"]?.stringValue ?? "")" }
+            return ToolResult(text: lines.isEmpty ? "no apps" : lines.joined(separator: "\n"), structured: result)
+        }
     }
 
     static func exec(_ access: VMAccess) -> Tool {
