@@ -356,6 +356,24 @@ pub fn close(id: u64) -> std::io::Result<()> {
         .map_err(std::io::Error::other)
 }
 
+/// Whether the secure desktop has the screen (a UAC prompt, Ctrl-Alt-Del, the lock screen): the user's session
+/// cannot open the input desktop then (`Winlogon` is not theirs).
+pub fn secure_desktop() -> bool {
+    use windows::Win32::System::StationsAndDesktops::{
+        CloseDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_READOBJECTS, OpenInputDesktop,
+    };
+    // SAFETY: no pointers; the handle is closed here.
+    unsafe {
+        match OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) {
+            Ok(desktop) => {
+                let _ = CloseDesktop(desktop);
+                false
+            }
+            Err(_) => true,
+        }
+    }
+}
+
 /// Minimizes the window, as its minimize button does (the app hears `SC_MINIMIZE` and may refuse, as it may there).
 pub fn minimize(id: u64) -> std::io::Result<()> {
     let hwnd = live(id)?;

@@ -1412,6 +1412,13 @@
           },
           "type": "array"
         },
+        "secureDesktop": {
+          "description": "Whether the secure desktop has the screen ([`WindowsList::secure_desktop`]), when that changed.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "seq": {
           "format": "uint64",
           "minimum": 0,
@@ -1455,6 +1462,10 @@
             "integer",
             "null"
           ]
+        },
+        "secureDesktop": {
+          "description": "The secure desktop has the screen (a UAC prompt, Ctrl-Alt-Del): no app window takes input until it is\nanswered, and the tracker cannot see it.",
+          "type": "boolean"
         },
         "seq": {
           "description": "Counts up with every change; a `windows.changed` whose `seq` is not one more than the last one seen\nmeans a notification was missed: list again.",

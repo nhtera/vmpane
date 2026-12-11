@@ -21,7 +21,7 @@ it_mac_windows() { swift "$VMPANE_ROOT/itest/lib/windows_of.swift" "$pid" 2>/dev
 NOTEPAD='Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'
 
 scenario_run() {
-    local golden work bundle pid socket status=0 out apps started shown
+    local golden work bundle pid socket status=0 out apps started shown idle_cpu
     compgen -G "$IT_WINDOWS_EXTRA/*.msi" >/dev/null || { echo "$IT_SCENARIO: no agent MSI (guest-tools/fetch-agent-msi.sh)" >&2; return 77; }
     (($(df -g "$HOME" | awk 'NR == 2 {print $4}') >= 15)) || { echo "$IT_SCENARIO: needs 15 GiB free" >&2; return 77; }
     golden=$(it_golden_windows) || status=$?
@@ -84,6 +84,20 @@ scenario_run() {
     it_wait_for 120 bash -c "/usr/bin/python3 '$VMPANE_ROOT/itest/lib/rpc.py' '$socket' vm.info | jq -e .suspended >/dev/null" ||
         it_fail "the VM did not suspend with no app open: $(it_rpc "$socket" vm.info | jq -c '{state, suspended}')" || return 1
     echo "$IT_SCENARIO: with no app open the VM suspended"
+    # Suspended, only the helper is left: its CPU over 10 s (percent of one core).
+    idle_cpu=$(/usr/bin/python3 - "$pid" <<'EOF'
+import subprocess, sys, time
+def cpu_seconds(pid):
+    out = subprocess.run(["ps", "-o", "time=", "-p", pid], capture_output=True, text=True).stdout.strip()
+    return sum(float(v) * 60 ** i for i, v in enumerate(reversed(out.split(":"))))
+before, start = cpu_seconds(sys.argv[1]), time.time()
+time.sleep(10)
+print(round((cpu_seconds(sys.argv[1]) - before) / (time.time() - start) * 100, 1))
+EOF
+)
+    echo "$IT_SCENARIO: suspended, the helper uses ${idle_cpu}% of a core"
+    /usr/bin/python3 -c "import sys; sys.exit(0 if $idle_cpu <= 2 else 1)" ||
+        it_fail "the helper uses ${idle_cpu}% of a core with the VM suspended (at most 2)" || return 1
 
     # Back from the saved state: the agent reconnects at once, and Notepad shows soon after the start.
     started=$SECONDS
@@ -92,6 +106,9 @@ scenario_run() {
     it_wait_for 30 it_mac_windows Notepad >/dev/null || it_fail "no Notepad window after the resume" || return 1
     ((SECONDS - started <= 20)) || it_fail "suspended to Notepad's window took $((SECONDS - started)) s (at most 20)" || return 1
     echo "$IT_SCENARIO: suspended to Notepad's window in $((SECONDS - started)) s"
+    # For the perf baseline (itest/perf-baseline.json); the plan's targets: under 6 s, an idle helper near 0 %.
+    [[ -n ${IT_METRICS_FILE:-} ]] && jq -n --argjson r "$((SECONDS - started))" --argjson c "$idle_cpu" \
+        '{seamlessResumeToWindowS: $r, seamlessIdleCPU: $c}' >"$IT_METRICS_FILE"
 
     it_rpc "$socket" vm.stop '{"mode": "force"}' >/dev/null
     it_rpc "$socket" helper.shutdown >/dev/null

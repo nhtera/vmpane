@@ -40,9 +40,11 @@ extension HelperController {
 
     /// Runs seamless mode until cancelled: on each agent connection sets the display (`display`, when given), lists the
     /// windows, then applies their changes, calling `update` with the model after each (an empty one while no agent
-    /// is connected). Call it once.
+    /// is connected). `needsYou` hears whether Windows waits for the person where no app window shows it (its lock or
+    /// sign-in screen, a UAC prompt), on each change. Call it once.
     public func runSeamless(
-        display: SeamlessDisplay?, update: @escaping @Sendable (SeamlessModel, AgentDisplaySetResult?) async -> Void
+        display: SeamlessDisplay?, update: @escaping @Sendable (SeamlessModel, AgentDisplaySetResult?) async -> Void,
+        needsYou: @escaping @Sendable (Bool) async -> Void = { _ in }
     ) async {
         var shownDisplay: AgentDisplaySetResult?
         var connected = await agentHub.status.peer?.hello.caps?.contains(AgentCap.windows) == true
@@ -50,6 +52,8 @@ extension HelperController {
         var quietTicks = 0
         var idle = SeamlessIdle(limit: .seconds(60 * (config.ui.fields.idleSuspendMinutes ?? 15)))
         var appsListed = ContinuousClock.now
+        var locked = false
+        var needed = false
         let ticker = seamlessTicker()
         defer {
             ticker.cancel()
@@ -64,6 +68,7 @@ extension HelperController {
             case .disconnected:
                 connected = false
                 listed = false
+                locked = false
                 seamlessWindows = SeamlessModel()
                 await update(seamlessWindows, nil)
             case .changed(let changed):
@@ -78,7 +83,9 @@ extension HelperController {
                 if Self.seamlessTick * quietTicks >= Self.seamlessRelist { listed = false }
                 await seamlessIdleCheck(&idle, windows: connected ? seamlessWindows.shown.count : 0)
                 if connected, shownDisplay != nil { appsListed = seamlessRefreshApps(listedAt: appsListed) }
+                if connected { locked = await seamlessLocked() }
             }
+            needed = await tell(needsYou, locked || seamlessWindows.secureDesktop, was: needed)
             guard connected, !listed else { continue }
             if let display, shownDisplay == nil { shownDisplay = await seamlessPrepare(display) }
             if let list = await seamlessList() {
@@ -88,6 +95,20 @@ extension HelperController {
                 await update(seamlessWindows, shownDisplay)
             }
         }
+    }
+
+    /// Calls `needsYou` when `now` differs from what it was told (`was`); answers `now`.
+    private func tell(_ needsYou: @Sendable (Bool) async -> Void, _ now: Bool, was: Bool) async -> Bool {
+        if now != was { await needsYou(now) }
+        return now
+    }
+
+    /// Whether the guest shows its lock or sign-in screen (its root service says so; false when it cannot tell).
+    private func seamlessLocked() async -> Bool {
+        guard let agent = await agentHub.connection, await agentHub.status.peer?.hello.caps?.contains(AgentCap.sessionState) == true,
+            let state = try? await Self.sessionState(agent)
+        else { return false }
+        return state == .greeter || state == .locked
     }
 
     /// `.tick` every `seamlessTick`, the first at once, until cancelled.
@@ -128,6 +149,7 @@ extension HelperController {
         guard idle.observe(windows: windows, busy: busy, at: .now) else { return }
         let limit = idle.limit
         Self.log.notice("seamless mode: no Windows app for \(limit, privacy: .public): suspending the VM")
+        await backend?.trimMemory()
         if case .failure(let error) = await lifecycle(ControlMethod.vmSuspend.rawValue, nil) {
             Self.log.error("idle suspend failed: \(error.message, privacy: .public)")
         }
