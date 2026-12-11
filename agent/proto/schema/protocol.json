@@ -688,6 +688,13 @@
           "description": "The program's file name (`notepad.exe`), lowercase.",
           "type": "string"
         },
+        "aumid": {
+          "description": "The AppUserModelID the taskbar knows the window by (a Store app's, or one a program set for itself), cut\nlike the title: which of `apps.list`'s apps it belongs to, with the program's file name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "class": {
           "description": "The window class (`Notepad`, `#32768` for menus), cut like the title.",
           "type": "string"
@@ -1262,7 +1269,7 @@
       "type": "object"
     },
     "WindowIdParams": {
-      "description": "`window.activate` / `window.close` params.",
+      "description": "`window.activate` / `window.close` / `window.minimize` / `window.lower` params.",
       "properties": {
         "id": {
           "format": "uint64",
@@ -1405,6 +1412,13 @@
           },
           "type": "array"
         },
+        "secureDesktop": {
+          "description": "Whether the secure desktop has the screen ([`WindowsList::secure_desktop`]), when that changed.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "seq": {
           "format": "uint64",
           "minimum": 0,
@@ -1448,6 +1462,10 @@
             "integer",
             "null"
           ]
+        },
+        "secureDesktop": {
+          "description": "The secure desktop has the screen (a UAC prompt, Ctrl-Alt-Del): no app window takes input until it is\nanswered, and the tracker cannot see it.",
+          "type": "boolean"
         },
         "seq": {
           "description": "Counts up with every change; a `windows.changed` whose `seq` is not one more than the last one seen\nmeans a notification was missed: list again.",
@@ -1873,6 +1891,28 @@
       },
       "result": {
         "$ref": "#/$defs/WindowHitTestResult"
+      }
+    },
+    "window.lower": {
+      "cap": "windows",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/WindowIdParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "window.minimize": {
+      "cap": "windows",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/WindowIdParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
       }
     },
     "window.move": {

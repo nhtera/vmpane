@@ -11,6 +11,10 @@ extension AgentMethod {
     public static let windowsChanged = "windows.changed"
     public static let windowActivate = "window.activate"
     public static let windowClose = "window.close"
+    /// Minimizes a window (agents from 2026-12-11 on).
+    public static let windowMinimize = "window.minimize"
+    /// Puts a window at the bottom of the z-order (agents from 2026-12-11 on).
+    public static let windowLower = "window.lower"
     /// Readies the guest desktop for seamless mode or puts it back (`AgentCap.windows`).
     public static let shellSeamless = "shell.seamless"
     /// Types text into the guest as characters (`AgentCap.inputText`): what a Mac input method composed.
@@ -96,10 +100,12 @@ public struct AgentGuestWindow: Codable, Equatable, Sendable {
     public var state: State
     public var owner: UInt64?
     public var topmost: Bool
+    /// The AppUserModelID the taskbar knows it by (a Store app's, or one a program set): which app it is.
+    public var aumid: String?
 
     public init(
         id: UInt64, pid: UInt32 = 0, app: String = "", title: String = "", class: String = "", rect: [Int32],
-        kind: Kind = .normal, state: State = .normal, owner: UInt64? = nil, topmost: Bool = false
+        kind: Kind = .normal, state: State = .normal, owner: UInt64? = nil, topmost: Bool = false, aumid: String? = nil
     ) {
         self.id = id
         self.pid = pid
@@ -111,6 +117,7 @@ public struct AgentGuestWindow: Codable, Equatable, Sendable {
         self.state = state
         self.owner = owner
         self.topmost = topmost
+        self.aumid = aumid
     }
 
     public init(from decoder: Decoder) throws {
@@ -126,6 +133,17 @@ public struct AgentGuestWindow: Codable, Equatable, Sendable {
         state = try values.decodeIfPresent(State.self, forKey: .state) ?? .normal
         owner = try values.decodeIfPresent(UInt64.self, forKey: .owner)
         topmost = try values.decodeIfPresent(Bool.self, forKey: .topmost) ?? false
+        aumid = try values.decodeIfPresent(String.self, forKey: .aumid).map { GuestText.clean($0, maxLength: AgentLimits.windowMaxTitle) }
+    }
+
+    /// Whether it is a window of `apps.list`'s app `appID`: the app's id is the window's AppUserModelID (a Store app,
+    /// a browser), or a program's path ending in the window's program file name.
+    public func belongs(toApp appID: String) -> Bool {
+        if let aumid, !aumid.isEmpty, aumid.caseInsensitiveCompare(appID) == .orderedSame { return true }
+        let id = appID.lowercased()
+        guard id.hasSuffix(".exe"), !app.isEmpty else { return false }
+        let file = id.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map(String.init) ?? id
+        return file == app.lowercased()
     }
 
     /// The rectangle, or nil when it is none any Windows display has: not four numbers, inside out, or past ±32767.
@@ -147,12 +165,17 @@ public struct AgentWindowsList: Codable, Equatable, Sendable {
     public var foreground: UInt64?
     /// Unlisted windows (the taskbar, a notification) above a listed one that cross it: `[x, y, width, height]`.
     public var covers: [[Int32]]
+    /// The secure desktop has the screen (a UAC prompt, Ctrl-Alt-Del): only the whole display shows it.
+    public var secureDesktop: Bool
 
-    public init(seq: UInt64, windows: [AgentGuestWindow], foreground: UInt64? = nil, covers: [[Int32]] = []) {
+    public init(
+        seq: UInt64, windows: [AgentGuestWindow], foreground: UInt64? = nil, covers: [[Int32]] = [], secureDesktop: Bool = false
+    ) {
         self.seq = seq
         self.windows = windows
         self.foreground = foreground
         self.covers = covers
+        self.secureDesktop = secureDesktop
     }
 
     public init(from decoder: Decoder) throws {
@@ -161,6 +184,7 @@ public struct AgentWindowsList: Codable, Equatable, Sendable {
         windows = try values.decode([AgentGuestWindow].self, forKey: .windows)
         foreground = try values.decodeIfPresent(UInt64.self, forKey: .foreground)
         covers = try values.decodeIfPresent([[Int32]].self, forKey: .covers) ?? []
+        secureDesktop = try values.decodeIfPresent(Bool.self, forKey: .secureDesktop) ?? false
     }
 }
 
@@ -173,10 +197,12 @@ public struct AgentWindowsChanged: Codable, Equatable, Sendable {
     public var foreground: UInt64?
     /// The covers (`AgentWindowsList.covers`), when they changed.
     public var covers: [[Int32]]?
+    /// `AgentWindowsList.secureDesktop`, when it changed.
+    public var secureDesktop: Bool?
 
     public init(
         seq: UInt64, upserts: [AgentGuestWindow] = [], removed: [UInt64] = [], order: [UInt64]? = nil, foreground: UInt64? = nil,
-        covers: [[Int32]]? = nil
+        covers: [[Int32]]? = nil, secureDesktop: Bool? = nil
     ) {
         self.seq = seq
         self.upserts = upserts
@@ -184,6 +210,7 @@ public struct AgentWindowsChanged: Codable, Equatable, Sendable {
         self.order = order
         self.foreground = foreground
         self.covers = covers
+        self.secureDesktop = secureDesktop
     }
 
     public init(from decoder: Decoder) throws {
@@ -194,6 +221,7 @@ public struct AgentWindowsChanged: Codable, Equatable, Sendable {
         order = try values.decodeIfPresent([UInt64].self, forKey: .order)
         foreground = try values.decodeIfPresent(UInt64.self, forKey: .foreground)
         covers = try values.decodeIfPresent([[Int32]].self, forKey: .covers)
+        secureDesktop = try values.decodeIfPresent(Bool.self, forKey: .secureDesktop)
     }
 }
 

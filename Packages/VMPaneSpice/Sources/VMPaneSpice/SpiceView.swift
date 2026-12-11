@@ -98,8 +98,8 @@ final class SpiceView: MTKView {
     /// Shortcuts that stay with the Mac in Mac-shortcut mode: Quit, Hide, Hide Others, Minimize, Settings.
     private static let macOnly: Set<String> = ["q", "h", "m", ","]
 
-    /// Seamless mode: ⌘W and ⌘Q act on the guest window this view shows (its window, its app) instead of the Mac's
-    /// own: called with "w" or "q"; true when it took the shortcut.
+    /// Seamless mode: ⌘W, ⌘Q and ⌘M act on the guest window this view shows (its window, its app, minimized) instead
+    /// of the Mac's own: called with "w", "q" or "m"; true when it took the shortcut.
     var windowShortcut: ((String) -> Bool)?
 
     /// Auto-repeat arrives as more presses, which is what a PC keyboard sends too. With a Mac input method on
@@ -123,7 +123,7 @@ final class SpiceView: MTKView {
         commitComposition()  // ⌘A after a word being composed acts on the word too, as in a Mac text field
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if macShortcuts, mods == [.command], let chars = event.charactersIgnoringModifiers?.lowercased(),
-            ["w", "q"].contains(chars), windowShortcut?(chars) == true
+            ["w", "q", "m"].contains(chars), windowShortcut?(chars) == true
         {
             keys.commandTaken()  // ⌘'s release then opens no Start menu
             return true
@@ -162,6 +162,13 @@ final class SpiceView: MTKView {
         if KeyNames.hidUsage(forMacKeyCode: event.keyCode) == 0x48 {  // Pause has its own sequence
             input.sendPause(pressed ? .press : .release)
             return
+        }
+        if pressed, event.type == .keyDown {
+            let flags = event.modifierFlags
+            send(
+                keys.sync(
+                    command: flags.contains(.command), shift: flags.contains(.shift), control: flags.contains(.control),
+                    option: flags.contains(.option)))
         }
         send(keys.key(macKeyCode: event.keyCode, pressed: pressed))
     }

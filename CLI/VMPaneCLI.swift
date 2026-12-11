@@ -10,7 +10,7 @@ struct VMPaneCLI: AsyncParsableCommand {
         abstract: "Control VMPane virtual machines from the command line.",
         version: VMPane.version,
         subcommands: [
-            List.self, Info.self, Start.self, Stop.self, Suspend.self, Pause.self, Resume.self, Snapshot.self, Exec.self,
+            List.self, Info.self, Start.self, Stop.self, Suspend.self, Pause.self, Resume.self, Snapshot.self, Exec.self, Apps.self,
             Copy.self, SSH.self, Port.self, Screenshot.self, MCP.self, Operator.self, InstallCLI.self, Doctor.self, Version.self,
         ]
     )

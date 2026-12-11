@@ -97,7 +97,10 @@ extension HelperDelegate {
         } onChange: {
             Task { @MainActor [weak self] in self?.followDockTile(model, os: os, custom: custom) }
         }
-        NSApp.applicationIconImage = DockIcon.image(os: os, state: state, custom: custom)
+        let icon = DockIcon.image(os: os, state: state, custom: custom)
+        vmDockIcon = icon
+        // Seamless mode shows the Windows app in front instead, while one is.
+        if seamlessApp?.app == nil { NSApp.applicationIconImage = icon }
         NSApp.dockTile.badgeLabel = DockIcon.badge(state)
     }
 
@@ -119,6 +122,7 @@ extension HelperDelegate {
                     dock.activate(window.id)
                 }
             }
+            add("Show Windows Desktop") { [weak self] in self?.showWindow?() }
         } else {
             add("Show Window") { [weak self] in self?.showWindow?() }
         }
@@ -145,7 +149,8 @@ extension HelperDelegate {
     /// frame across starts, and makes closing it follow the VM's close action instead of destroying it.
     @MainActor func dress(
         _ window: NSWindow, display: NSView, captureKeys: (@MainActor (Bool) -> Void)? = nil,
-        captureStyle: KeyCaptureStyle = .systemKeys, hide: @escaping @MainActor () -> Void
+        captureStyle: KeyCaptureStyle = .systemKeys, hide: @escaping @MainActor () -> Void,
+        onlyHides: @escaping @MainActor () -> Bool = { false }
     ) {
         guard let windowModel, let controller else { return }
         VMWindowContent.install(
@@ -155,7 +160,7 @@ extension HelperDelegate {
         watchPersonInput()
         let vmID = prepared?.config.id.uuidString ?? "vm"
         window.setFrameAutosaveName("VMPane.vm.\(vmID)")
-        let closer = WindowCloser(model: windowModel, controller: controller, hide: hide)
+        let closer = WindowCloser(model: windowModel, controller: controller, hide: hide, onlyHides: onlyHides)
         windowClosers[ObjectIdentifier(window)] = closer
         window.delegate = closer
     }

@@ -43,9 +43,18 @@ extension HelperController {
             case .vmAppsLaunch?:
                 let wanted = try RPCParams.decode(LaunchParams.self, from: params).get()
                 let hostFiles = wanted.hostFiles ?? []
-                // Copying the person's files into the guest is theirs to do (Finder's Open With), never an agent's.
-                if !hostFiles.isEmpty, connection.map({ identity(of: $0).identity }) != .ui {
-                    return .failure(RPCError(.policyDenied, "only VMPane opens Mac files in the guest"))
+                // Copying the person's files into the guest is theirs to do (Finder's Open With, an operator's
+                // `vmpane apps open`), never an agent's.
+                let caller = connection.map { identity(of: $0).identity }
+                if !hostFiles.isEmpty, caller != .ui, caller != .operator {
+                    return .failure(RPCError(.policyDenied, "only VMPane or an operator session opens Mac files in the guest"))
+                }
+                // A locked guest is signed in first, with the password kept for it (the person's own request).
+                if let connection { await signInForPerson(identity(of: connection)) }
+                // Open already, with nothing to open: its window comes forward (a Dock click, ⌘-Tab), as a Mac app's does.
+                if hostFiles.isEmpty, wanted.files?.isEmpty ?? true, let front = seamlessWindows.windows(ofApp: wanted.id).first {
+                    await seamlessActivate(front.id)
+                    return .success(.object(["raised": .bool(true)]))
                 }
                 var launch = AgentAppLaunchParams(id: wanted.id, files: wanted.files ?? [])
                 // Only an app the guest lists: a vmpane:// link from anywhere names nothing else.
@@ -103,17 +112,28 @@ extension HelperController {
         }
     }
 
+    /// This VM's Mac apps (`AppStubWriter`). Tests and development point them elsewhere: never the person's
+    /// ~/Applications from a test run.
+    func appStubWriter() -> AppStubWriter {
+        let folder =
+            ProcessInfo.processInfo.environment["VMPANE_SEAMLESS_APPS_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? AppStubWriter.folder(home: FileManager.default.homeDirectoryForCurrentUser, vmName: config.name, vmID: config.id)
+        return AppStubWriter(folder: folder, vmID: config.id)
+    }
+
+    /// The Mac app of the guest app window `id` belongs to (its name and icon), when it has one.
+    public func seamlessAppStub(forWindow id: UInt64) -> AppStubWriter.Stub? {
+        guard let window = seamlessWindows.windows[id] else { return nil }
+        return appStubWriter().stubs().first { window.belongs(toApp: $0.id) }
+    }
+
     /// Seamless mode: a Mac app (`AppStubWriter`) for each of the guest's apps, in `~/Applications/VMPane Apps/<VM>`,
     /// new ones with their icon; stubs of apps the guest no longer has go. Run once per agent connection.
     func refreshAppStubs() async {
         guard case .success(let value) = await appsRequest(ControlMethod.vmAppsList.rawValue, nil),
             case .success(let list) = RPCParams.decode(AgentAppsList.self, from: value)
         else { return }
-        // Tests and development point it elsewhere: never the person's ~/Applications from a test run.
-        let folder =
-            ProcessInfo.processInfo.environment["VMPANE_SEAMLESS_APPS_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? AppStubWriter.folder(home: FileManager.default.homeDirectoryForCurrentUser, vmName: config.name, vmID: config.id)
-        let writer = AppStubWriter(folder: folder, vmID: config.id)
+        let writer = appStubWriter()
         let have = writer.existing()
         for app in list.apps where have[app.id] == nil {
             var png: Data?

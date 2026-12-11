@@ -14,6 +14,8 @@ public struct SeamlessModel: Equatable, Sendable {
     /// Where unlisted guest windows (the taskbar, a notification) lie over listed ones, in guest pixels: the shown
     /// windows' pictures hold their pixels there.
     public private(set) var covers: [CGRect] = []
+    /// The secure desktop has the screen (a UAC prompt): no app window takes input until it is answered.
+    public private(set) var secureDesktop = false
 
     public init() {}
 
@@ -31,6 +33,7 @@ public struct SeamlessModel: Equatable, Sendable {
         order = windows.map(\.id).uniqued()
         foreground = list.foreground.flatMap { self.windows[$0] == nil ? nil : $0 }
         covers = Self.rects(list.covers)
+        secureDesktop = list.secureDesktop
         seq = list.seq
     }
 
@@ -53,6 +56,7 @@ public struct SeamlessModel: Equatable, Sendable {
         order.insert(contentsOf: unordered, at: 0)
         foreground = changed.foreground.flatMap { windows[$0] == nil ? nil : $0 }
         if let newCovers = changed.covers { covers = Self.rects(newCovers) }
+        if let secure = changed.secureDesktop { secureDesktop = secure }
         self.seq = changed.seq
         return .applied
     }
@@ -63,6 +67,11 @@ public struct SeamlessModel: Equatable, Sendable {
             guard window.state != .minimized, let frame = window.frame else { return false }
             return frame.width > 0 && frame.height > 0
         }
+    }
+
+    /// App `appID`'s windows (`AgentGuestWindow.belongs(toApp:)`), top to bottom, minimized ones too.
+    public func windows(ofApp appID: String) -> [AgentGuestWindow] {
+        appWindows.filter { $0.belongs(toApp: appID) }
     }
 
     /// The app windows the person can pick (the Dock menu), top to bottom: minimized ones too, no menus, tooltips or

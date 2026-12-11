@@ -10,6 +10,7 @@ use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
 };
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
@@ -18,8 +19,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, EnumWindows, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
     GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW,
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, MSG,
-    PostMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow, TranslateMessage,
-    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE,
+    PostMessageW, SC_MINIMIZE, SW_RESTORE, SetForegroundWindow, ShowWindow, TranslateMessage,
+    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE, WM_SYSCOMMAND,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -38,23 +39,91 @@ pub fn read_windows() -> (Vec<RawWindow>, Option<u64>) {
     let mut names = PROCESS_NAMES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // Forget processes no listed window belongs to any more (pids are reused).
+    let mut aumids = AUMIDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // Forget processes no listed window belongs to any more (pids are reused), and windows that are gone.
     let mut seen = HashMap::new();
+    let mut seen_windows = HashMap::new();
+    // The property stores are COM objects: COM on this (pool) thread for the look, undone after it, as
+    // `apps` does, so the thread is left as it was found (a thread kept in another mode breaks the next user).
+    // SAFETY: no pointers; a success is balanced by the uninitialize below.
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
     let windows = handles
         .into_iter()
         .map(|hwnd| {
-            let window = read_window(hwnd, &mut names);
+            let mut window = read_window(hwnd, &mut names);
+            if com && window.visible && !window.cloaked {
+                window.aumid = aumid(hwnd, &mut aumids);
+            }
             seen.insert(window.pid, ());
+            seen_windows.insert(window.id, ());
             window
         })
         .collect();
     names.retain(|pid, _| seen.contains_key(pid));
+    aumids.retain(|window, _| seen_windows.contains_key(window));
+    if com {
+        // SAFETY: balances the initialize above, on this thread; nothing COM made outlives the look.
+        unsafe { CoUninitialize() };
+    }
     // SAFETY: no arguments.
     let foreground = unsafe { GetForegroundWindow() };
     (windows, (!foreground.is_invalid()).then(|| id(foreground)))
 }
 
 static PROCESS_NAMES: LazyLock<Mutex<HashMap<u32, String>>> = LazyLock::new(Mutex::default);
+
+/// Windows' AppUserModelIDs as last read, and when: one that has none yet is asked again a little later (a Store
+/// app's frame gets its id once the app is up).
+static AUMIDS: LazyLock<Mutex<HashMap<u64, ReadAumid>>> = LazyLock::new(Mutex::default);
+
+/// A window's AppUserModelID (none yet) and when it was read.
+type ReadAumid = (Option<String>, std::time::Instant);
+
+fn aumid(hwnd: HWND, known: &mut HashMap<u64, ReadAumid>) -> Option<String> {
+    let now = std::time::Instant::now();
+    match known.get(&id(hwnd)) {
+        Some((Some(found), _)) => return Some(found.clone()),
+        Some((None, when)) if now.duration_since(*when) < std::time::Duration::from_secs(2) => {
+            return None;
+        }
+        _ => {}
+    }
+    // A packaged app's windows (Notepad, Terminal) often have none of their own: their process's is theirs.
+    let found = read_aumid(hwnd).or_else(|| {
+        let mut pid = 0u32;
+        // SAFETY: the handle by value, the pid into a local.
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        process_aumid(pid)
+    });
+    known.insert(id(hwnd), (found.clone(), now));
+    found
+}
+
+/// The window's `System.AppUserModel.ID`, from its property store.
+fn read_aumid(hwnd: HWND) -> Option<String> {
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+    use windows::Win32::UI::Shell::PropertiesSystem::{
+        IPropertyStore, SHGetPropertyStoreForWindow,
+    };
+    // propkey.h: PKEY_AppUserModel_ID.
+    const APP_USER_MODEL_ID: PROPERTYKEY = PROPERTYKEY {
+        fmtid: windows_core::GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+        pid: 5,
+    };
+    // SAFETY: the handle is passed by value; the returned string is the caller's to free, freed here.
+    unsafe {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd).ok()?;
+        let value = store.GetValue(&APP_USER_MODEL_ID).ok()?;
+        let text = PropVariantToStringAlloc(&value).ok()?;
+        let found = text.to_string().ok();
+        CoTaskMemFree(Some(text.0 as *const std::ffi::c_void));
+        found.filter(|aumid| !aumid.is_empty() && aumid.len() <= 1024)
+    }
+}
 
 unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
     // SAFETY: `lparam` is the `&mut Vec<HWND>` read_windows passed, alive during EnumWindows.
@@ -115,6 +184,7 @@ fn read_window(hwnd: HWND, names: &mut HashMap<u32, String>) -> RawWindow {
             ex_style: GetWindowLongW(hwnd, GWL_EXSTYLE) as u32,
             owner: owner.map(id),
             alpha: layered_alpha(hwnd),
+            aumid: None,
         }
     }
 }
@@ -142,6 +212,23 @@ fn text(read: impl FnOnce(&mut [u16]) -> i32) -> String {
 }
 
 /// `notepad.exe` for a pid, or empty when Windows will not say (a protected process).
+/// A packaged process's AppUserModelID (`GetApplicationUserModelId`); none for a plain desktop program.
+fn process_aumid(pid: u32) -> Option<String> {
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+    // SAFETY: the handle is closed once; the buffer is valid for the length passed.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let read = GetApplicationUserModelId(process, &mut len, Some(PWSTR(buf.as_mut_ptr())));
+        let _ = CloseHandle(process);
+        // The length counts the terminating null.
+        (read == ERROR_SUCCESS && len > 1)
+            .then(|| String::from_utf16_lossy(&buf[..(len as usize - 1).min(buf.len())]))
+    }
+}
+
 fn process_name(pid: u32) -> String {
     // SAFETY: the handle is closed once; the buffer is valid for its length.
     unsafe {
@@ -291,6 +378,60 @@ pub fn close(id: u64) -> std::io::Result<()> {
     // SAFETY: a posted message carries no pointers.
     unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) }
         .map_err(std::io::Error::other)
+}
+
+/// Whether the secure desktop has the screen (a UAC prompt, Ctrl-Alt-Del, the lock screen): the user's session
+/// cannot open the input desktop then (`Winlogon` is not theirs).
+pub fn secure_desktop() -> bool {
+    use windows::Win32::System::StationsAndDesktops::{
+        CloseDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_READOBJECTS, OpenInputDesktop,
+    };
+    // SAFETY: no pointers; the handle is closed here.
+    unsafe {
+        match OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) {
+            Ok(desktop) => {
+                let _ = CloseDesktop(desktop);
+                false
+            }
+            Err(_) => true,
+        }
+    }
+}
+
+/// Minimizes the window, as its minimize button does (the app hears `SC_MINIMIZE` and may refuse, as it may there).
+pub fn minimize(id: u64) -> std::io::Result<()> {
+    let hwnd = live(id)?;
+    // SAFETY: a posted message carries no pointers.
+    unsafe {
+        PostMessageW(
+            Some(hwnd),
+            WM_SYSCOMMAND,
+            WPARAM(SC_MINIMIZE as usize),
+            LPARAM(0),
+        )
+    }
+    .map_err(std::io::Error::other)
+}
+
+/// Puts the window at the bottom of the z-order, where it covers nothing, without activating, moving or sizing it.
+pub fn lower(id: u64) -> std::io::Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    };
+    let hwnd = live(id)?;
+    // SAFETY: the handle was just checked; no pointers.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            Some(HWND_BOTTOM),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+        )
+    }
+    .map_err(std::io::Error::other)
 }
 
 fn live(id: u64) -> std::io::Result<HWND> {

@@ -42,6 +42,8 @@ public actor HelperController {
     var clipboardBridge: ClipboardBridge?
     /// Seamless mode: agent connections and `windows.changed`, for `runSeamless` (one consumer).
     let seamlessEvents = AsyncStream.makeStream(of: SeamlessEvent.self, bufferingPolicy: .bufferingNewest(256))
+    /// Seamless mode's last picture of the guest's windows (empty outside it): an app opened again comes forward.
+    var seamlessWindows = SeamlessModel()
     /// The budget of the drag out of the guest's window under way (`dragOutProbe` starts one).
     var dragOutBudget: HostFileSink.Budget?
     var hostPasteboard: HostPasteboard?

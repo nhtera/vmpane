@@ -38,6 +38,8 @@ fn required_cap(name: &str) -> Option<&'static str> {
         method::WINDOWS_LIST
         | method::WINDOW_ACTIVATE
         | method::WINDOW_CLOSE
+        | method::WINDOW_MINIMIZE
+        | method::WINDOW_LOWER
         | method::SHELL_SEAMLESS
         | method::WINDOW_HIT_TEST
         | method::WINDOW_MOVE => cap::WINDOWS,
@@ -167,6 +169,8 @@ pub async fn handle(
         method::WINDOWS_LIST
         | method::WINDOW_ACTIVATE
         | method::WINDOW_CLOSE
+        | method::WINDOW_MINIMIZE
+        | method::WINDOW_LOWER
         | method::SHELL_SEAMLESS
         | method::INPUT_TEXT
         | method::WINDOW_HIT_TEST
@@ -196,9 +200,10 @@ pub async fn handle(
                 method::WINDOW_MOVE => relay_params(&request.decode_params::<WindowMoveParams>()?),
                 method::APPS_ICON => relay_params(&request.decode_params::<AppIconParams>()?),
                 method::APPS_LAUNCH => relay_params(&request.decode_params::<AppLaunchParams>()?),
-                method::WINDOW_ACTIVATE | method::WINDOW_CLOSE => {
-                    relay_params(&request.decode_params::<WindowIdParams>()?)
-                }
+                method::WINDOW_ACTIVATE
+                | method::WINDOW_CLOSE
+                | method::WINDOW_MINIMIZE
+                | method::WINDOW_LOWER => relay_params(&request.decode_params::<WindowIdParams>()?),
                 // Every method of this arm is named above; a new one must be too.
                 _ => relay_params(&request.decode_params::<Empty>()?),
             };
@@ -265,6 +270,12 @@ async fn handle_in_session(
         }
         method::WINDOW_CLOSE if crate::wintrack::SUPPORTED => {
             crate::wintrack::close(request.decode_params()?).await
+        }
+        method::WINDOW_MINIMIZE if crate::wintrack::SUPPORTED => {
+            crate::wintrack::minimize(request.decode_params()?).await
+        }
+        method::WINDOW_LOWER if crate::wintrack::SUPPORTED => {
+            crate::wintrack::lower(request.decode_params()?).await
         }
         method::APPS_LIST if crate::apps::SUPPORTED => crate::apps::list().await,
         method::APPS_ICON if crate::apps::SUPPORTED => {

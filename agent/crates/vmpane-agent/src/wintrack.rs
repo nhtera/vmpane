@@ -57,6 +57,8 @@ pub struct RawWindow {
     pub owner: Option<u64>,
     /// A layered window's constant opacity (`LWA_ALPHA`), when it has one.
     pub alpha: Option<u8>,
+    /// Its AppUserModelID: the app it is on the taskbar (a Store app's, or one a program set for itself).
+    pub aumid: Option<String>,
 }
 
 /// The shell's own windows: the taskbar, the desktop, and the Start menu, search and notification flyouts. The Mac
@@ -126,6 +128,11 @@ pub fn classify(raw: &RawWindow, own_pid: u32) -> Option<GuestWindow> {
         state,
         owner: raw.owner,
         topmost: raw.ex_style & style::WS_EX_TOPMOST != 0,
+        aumid: raw
+            .aumid
+            .as_deref()
+            .map(cut)
+            .filter(|aumid| !aumid.is_empty()),
     })
 }
 
@@ -143,6 +150,8 @@ pub struct Snapshot {
     pub windows: Vec<GuestWindow>,
     /// Unlisted windows above a listed one that cross it (`WindowsList::covers`).
     pub covers: Vec<[i32; 4]>,
+    /// The secure desktop has the screen (`WindowsList::secure_desktop`).
+    pub secure_desktop: bool,
 }
 
 /// From all top-level windows top to bottom: the windows to show (at most [`MAX_WINDOWS`], an owner kept only when
@@ -182,7 +191,11 @@ pub fn snapshot(raw: &[RawWindow], own_pid: u32) -> Snapshot {
             covers.push(rect);
         }
     }
-    Snapshot { windows, covers }
+    Snapshot {
+        windows,
+        covers,
+        secure_desktop: false,
+    }
 }
 
 fn crosses(a: &[i32; 4], b: &[i32; 4]) -> bool {
@@ -220,6 +233,7 @@ pub struct Tracker {
     order: Vec<u64>,
     foreground: Option<u64>,
     covers: Vec<[i32; 4]>,
+    secure_desktop: bool,
 }
 
 impl Tracker {
@@ -227,6 +241,7 @@ impl Tracker {
     pub fn list(&mut self, look: Snapshot, foreground: Option<u64>) -> WindowsList {
         let now = look.windows;
         self.covers = look.covers.clone();
+        self.secure_desktop = look.secure_desktop;
         self.seq += 1;
         self.order = now.iter().map(|w| w.id).collect();
         self.foreground = foreground.filter(|id| self.order.contains(id));
@@ -236,6 +251,7 @@ impl Tracker {
             windows: now,
             foreground: self.foreground,
             covers: look.covers,
+            secure_desktop: look.secure_desktop,
         }
     }
 
@@ -243,6 +259,8 @@ impl Tracker {
     pub fn update(&mut self, look: Snapshot, foreground: Option<u64>) -> Option<WindowsChanged> {
         let now = look.windows;
         let covers = (look.covers != self.covers).then_some(look.covers);
+        let secure_desktop =
+            (look.secure_desktop != self.secure_desktop).then_some(look.secure_desktop);
         let order: Vec<u64> = now.iter().map(|w| w.id).collect();
         let foreground = foreground.filter(|id| order.contains(id));
         let upserts: Vec<GuestWindow> = now
@@ -263,6 +281,7 @@ impl Tracker {
             && !reordered
             && foreground == self.foreground
             && covers.is_none()
+            && secure_desktop.is_none()
         {
             return None;
         }
@@ -276,7 +295,11 @@ impl Tracker {
             order: reordered.then(|| order.clone()),
             foreground,
             covers: covers.clone(),
+            secure_desktop,
         };
+        if let Some(secure) = secure_desktop {
+            self.secure_desktop = secure;
+        }
         if let Some(covers) = covers {
             self.covers = covers;
         }
@@ -344,6 +367,32 @@ pub async fn close(params: WindowIdParams) -> Result<Reply, ErrorObject> {
     {
         let _ = params;
         Err(unsupported("window.close"))
+    }
+}
+
+/// Session helper: `window.minimize`.
+pub async fn minimize(params: WindowIdParams) -> Result<Reply, ErrorObject> {
+    #[cfg(windows)]
+    {
+        serve::blocking(move || crate::os::wintrack::minimize(params.id)).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = params;
+        Err(unsupported("window.minimize"))
+    }
+}
+
+/// Session helper: `window.lower`.
+pub async fn lower(params: WindowIdParams) -> Result<Reply, ErrorObject> {
+    #[cfg(windows)]
+    {
+        serve::blocking(move || crate::os::wintrack::lower(params.id)).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = params;
+        Err(unsupported("window.lower"))
     }
 }
 
@@ -494,7 +543,12 @@ mod serve {
             .map_err(|_| {
                 ErrorObject::new(ErrorCode::InternalError, "reading the windows failed")
             })?;
-        Ok((snapshot(&raw, std::process::id()), foreground))
+        let secure_desktop = tokio::task::spawn_blocking(crate::os::wintrack::secure_desktop)
+            .await
+            .unwrap_or(false);
+        let mut look = snapshot(&raw, std::process::id());
+        look.secure_desktop = secure_desktop;
+        Ok((look, foreground))
     }
 
     pub async fn list(conn: &Arc<Conn>) -> Result<Reply, ErrorObject> {
@@ -613,6 +667,24 @@ mod tests {
         assert_eq!(shown.kind, WindowKind::Normal);
         assert_eq!(shown.state, WindowState::Normal);
         assert_eq!(shown.rect, [10, 20, 800, 600]);
+    }
+
+    #[test]
+    fn a_windows_app_user_model_id_goes_with_it() {
+        let calculator = RawWindow {
+            aumid: Some("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".into()),
+            ..app(1, "Calculator")
+        };
+        let shown = classify(&calculator, 7).expect("shown");
+        assert_eq!(
+            shown.aumid.as_deref(),
+            Some("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")
+        );
+        let blank = RawWindow {
+            aumid: Some("\n".into()),
+            ..app(1, "Untitled")
+        };
+        assert_eq!(classify(&blank, 7).expect("shown").aumid, None);
     }
 
     #[test]
@@ -897,5 +969,23 @@ mod tests {
             .update(shown(&[app(1, "A")]), Some(99))
             .expect("to the shell");
         assert_eq!(changed.foreground, None);
+    }
+
+    #[test]
+    fn the_secure_desktop_coming_and_going_is_told() {
+        let mut tracker = Tracker::default();
+        tracker.list(shown(&[app(1, "A")]), Some(1));
+        let uac = Snapshot {
+            secure_desktop: true,
+            ..shown(&[app(1, "A")])
+        };
+        let changed = tracker.update(uac.clone(), Some(1)).expect("a change");
+        assert_eq!(changed.secure_desktop, Some(true));
+        assert!(changed.upserts.is_empty() && changed.order.is_none());
+        assert!(tracker.update(uac, Some(1)).is_none());
+        let changed = tracker
+            .update(shown(&[app(1, "A")]), Some(1))
+            .expect("answered");
+        assert_eq!(changed.secure_desktop, Some(false));
     }
 }

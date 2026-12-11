@@ -64,3 +64,28 @@ import Testing
     #expect(straddling.guest == nil, "a quarter on the guest's screen: parked")
     #expect(geometry.viewportScale(backing: 1) == geometry.viewportScale() / 2)
 }
+
+/// Two displays side by side: the guest display spans both, at the main display's scale; too many pixels, or a guest
+/// that did not take that size, and it covers the main display alone.
+@Test func theGuestDisplaySpansEveryDisplayWhenItCan() throws {
+    let laptop = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    let external = CGRect(x: 1512, y: 0, width: 1920, height: 1080)
+    let span = try #require(SeamlessGeometry.span(screens: [laptop, external], backingScale: 2))
+    #expect(span.area == CGRect(x: 0, y: 0, width: 3432, height: 1080))
+    #expect(span.pixels == CGSize(width: 6864, height: 2160))
+
+    // A window on the external display is in the guest's right part, and maps back to that display.
+    let geometry = SeamlessGeometry.forGuest(span.pixels, span: span, mainScreen: laptop)
+    let onExternal = CGRect(x: 4000, y: 100, width: 800, height: 600)
+    #expect(external.contains(geometry.windowFrame(for: onExternal)))
+    #expect(geometry.placement(of: geometry.windowFrame(for: onExternal), showing: onExternal).guest == onExternal)
+
+    // The guest kept the laptop's size: the laptop alone.
+    #expect(SeamlessGeometry.forGuest(CGSize(width: 3024, height: 1964), span: span, mainScreen: laptop).screen == laptop)
+
+    // Two 5K displays at 2x: past the limit, the main one alone.
+    let fiveK = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+    let big = try #require(SeamlessGeometry.span(screens: [fiveK, fiveK.offsetBy(dx: 2560, dy: 0)], backingScale: 2))
+    #expect(big.area == fiveK)
+    #expect(SeamlessGeometry.span(screens: [], backingScale: 2) == nil)
+}

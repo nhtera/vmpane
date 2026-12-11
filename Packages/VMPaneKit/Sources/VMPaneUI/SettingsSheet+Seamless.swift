@@ -23,6 +23,12 @@ extension SettingsSheet {
                         }
                     }
                 }
+                row("ui.pcKeysApps") {
+                    TextField(value: pcKeysApps, format: ProgramList(), prompt: Text("mstsc.exe, game.exe")) {
+                        Text("⌘ is the Windows key in")
+                        Text("Elsewhere ⌘C copies and ⌘ alone opens Start. List programs by file name, separated by commas.")
+                    }
+                }
             }
         } header: {
             Text("Windows apps")
@@ -42,7 +48,31 @@ extension SettingsSheet {
             set: { model.draft.ui.mode = $0 == .window ? nil : $0.rawValue })
     }
 
+    private var pcKeysApps: Binding<[String]> {
+        Binding(
+            get: { model.draft.ui.pcKeysApps ?? [] },
+            set: { model.draft.ui.pcKeysApps = $0.isEmpty ? nil : Array($0.prefix(64)) })
+    }
+
     private var idleMinutes: Binding<Int> {
         Binding(get: { model.draft.ui.idleSuspendMinutes ?? 15 }, set: { model.draft.ui.idleSuspendMinutes = $0 == 15 ? nil : $0 })
+    }
+}
+
+/// Program file names as text, separated by commas or spaces (`ui.pcKeysApps`); read when editing ends.
+struct ProgramList: ParseableFormatStyle {
+    var parseStrategy: Strategy { Strategy() }
+
+    func format(_ value: [String]) -> String { value.joined(separator: ", ") }
+
+    struct Strategy: ParseStrategy {
+        func parse(_ value: String) throws -> [String] {
+            var names: [String] = []
+            for name in value.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map({ String($0).lowercased() })
+            where !names.contains(name) {
+                names.append(name)
+            }
+            return names
+        }
     }
 }

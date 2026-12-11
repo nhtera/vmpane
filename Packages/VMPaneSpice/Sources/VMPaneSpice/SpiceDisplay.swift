@@ -85,7 +85,8 @@ public final class SpiceDisplay: NSObject, GuestDisplaySource {
     /// Asks the guest agent for the window's resolution once the window has kept its size for a moment.
     private func resizeGuestSoon() {
         resizeTask?.cancel()
-        guard let settings, settings.display.autoResize, agent?.contains(.monitorsConfig) == true else { return }
+        // Seamless mode keeps the guest at the Mac screen's size, whatever the VM window's.
+        guard seamless == nil, let settings, settings.display.autoResize, agent?.contains(.monitorsConfig) == true else { return }
         resizeTask = Task { [weak self] in
             try? await Task.sleep(for: SpiceGuestDisplay.resizeDebounce)
             guard !Task.isCancelled, let self, let display = self.display else { return }
@@ -233,11 +234,13 @@ public final class SpiceDisplay: NSObject, GuestDisplaySource {
 
     /// Seamless mode's windows, while it is on (`SpiceDisplay+Seamless`).
     var seamless: SeamlessCrops?
+    /// Seamless mode: the whole display shows in the VM window too (`showDesktop`).
+    var desktopShown = false
 
     fileprivate func connected(_ display: CSDisplay, on source: CSConnection) {
         guard source === connection, display.isPrimaryDisplay else { return }
         self.display = display
-        if seamless == nil { display.addRenderer(renderer) }
+        if seamless == nil || desktopShown { display.addRenderer(renderer) }
         seamless?.attach(display)
         layoutDisplay()
         resizeGuestSoon()

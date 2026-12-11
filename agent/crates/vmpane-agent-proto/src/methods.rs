@@ -64,6 +64,12 @@ pub mod method {
     pub const WINDOW_ACTIVATE: &str = "window.activate";
     /// Asks a window to close, as its close button does (the app may still ask to save) ([`cap::WINDOWS`]).
     pub const WINDOW_CLOSE: &str = "window.close";
+    /// Minimizes a window, as its minimize button does ([`cap::WINDOWS`]; agents from 2026-12-11 on: an older one
+    /// answers `methodNotFound`).
+    pub const WINDOW_MINIMIZE: &str = "window.minimize";
+    /// Puts a window at the bottom of the z-order without activating it ([`cap::WINDOWS`]; agents from 2026-12-11
+    /// on): seamless mode lowers windows whose Mac windows are on another Space, so they cover nothing shown.
+    pub const WINDOW_LOWER: &str = "window.lower";
     /// Readies the desktop for seamless mode, or puts it back ([`cap::WINDOWS`]): the taskbar hidden, the work area
     /// where maximized windows go, transparency effects off (Mica draws the wallpaper into windows).
     pub const SHELL_SEAMLESS: &str = "shell.seamless";
@@ -737,6 +743,10 @@ pub struct GuestWindow {
     /// Kept above other windows (`WS_EX_TOPMOST`).
     #[serde(default)]
     pub topmost: bool,
+    /// The AppUserModelID the taskbar knows the window by (a Store app's, or one a program set for itself), cut
+    /// like the title: which of `apps.list`'s apps it belongs to, with the program's file name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aumid: Option<String>,
 }
 
 /// `windows.list` result.
@@ -756,6 +766,10 @@ pub struct WindowsList {
     /// At most [`crate::limits::MAX_WINDOWS`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub covers: Vec<[i32; 4]>,
+    /// The secure desktop has the screen (a UAC prompt, Ctrl-Alt-Del): no app window takes input until it is
+    /// answered, and the tracker cannot see it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secure_desktop: bool,
 }
 
 /// guest → host notification: windows that appeared or changed, windows that went, and the new stacking
@@ -777,9 +791,12 @@ pub struct WindowsChanged {
     /// The unlisted windows that cover listed ones (as in [`WindowsList::covers`]), when they changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub covers: Option<Vec<[i32; 4]>>,
+    /// Whether the secure desktop has the screen ([`WindowsList::secure_desktop`]), when that changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secure_desktop: Option<bool>,
 }
 
-/// `window.activate` / `window.close` params.
+/// `window.activate` / `window.close` / `window.minimize` / `window.lower` params.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowIdParams {

@@ -74,6 +74,7 @@ public final class QEMUBackend: VMBackend {
 
     public func suspend(to stateDirectory: URL) async throws { try await session.suspend(to: stateDirectory) }
     public func saveState(to stateDirectory: URL) async throws { try await session.saveState(to: stateDirectory) }
+    public func trimMemory() async { await session.trimMemory() }
 
     public func stop(_ mode: StopMode) async throws { try await session.stop(mode) }
 

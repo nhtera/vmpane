@@ -229,6 +229,12 @@ export const landing = {
       { scene: "import", wall: "d", title: "Import from Parallels", body: "Turn a Parallels Linux or Windows VM into a VMPane VM, converted in a sandbox." },
       { scene: null, wall: "b", title: "The vmpane command", body: "Start, snapshot, exec, copy and forward ports from your terminal." },
       { scene: "clipboard", wall: "e", title: "Clipboard and drag", body: "Moves only while the VM's window is in front, or when you drop on it." },
+      {
+        scene: "seamless",
+        wall: "a",
+        title: "Windows apps as Mac apps",
+        body: "Each in a Mac window of its own, in Launchpad and the Dock. The VM sleeps while none is open.",
+      },
     ],
     terminalTitle: "Terminal",
     // The terminal slide: real `vmpane` commands and their output (CLI/Commands/Library.swift, Port.swift).
@@ -378,6 +384,15 @@ export const landing = {
       title: "Settings",
       rows: [["Clipboard", "Both ways"]],
       toggles: [{ label: "Sound output", on: true }, { label: "Microphone", on: false }],
+    },
+    seamless: {
+      label: "Windows apps settings: each app in a Mac window, the VM suspended after 15 minutes with no app open.",
+      title: "Settings",
+      vm: "win11",
+      rows: [
+        ["Show", "Each app in a Mac window"],
+        ["Suspend when no app is open", "After 15 minutes"],
+      ],
     },
     macos: { label: "A macOS VM in its own window.", name: "macOS 26", hello: "hello" },
     shares: {
