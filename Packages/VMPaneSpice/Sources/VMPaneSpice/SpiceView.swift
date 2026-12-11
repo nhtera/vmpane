@@ -163,6 +163,13 @@ final class SpiceView: MTKView {
             input.sendPause(pressed ? .press : .release)
             return
         }
+        if pressed, event.type == .keyDown {
+            let flags = event.modifierFlags
+            send(
+                keys.sync(
+                    command: flags.contains(.command), shift: flags.contains(.shift), control: flags.contains(.control),
+                    option: flags.contains(.option)))
+        }
         send(keys.key(macKeyCode: event.keyCode, pressed: pressed))
     }
 

@@ -28,16 +28,52 @@ public struct SpiceKeyTranslator: Sendable {
     private var controlDown = false
     /// A key or click came with this ⌘ press: its release is no Windows key.
     private var commandUsed = false
+    /// Shift, Control and Option keys (Mac key codes) the guest holds down, as sent.
+    private var modifiersDown: Set<UInt16> = []
+    /// macOS key codes of left and right Shift, Control and Option, by the modifier they are.
+    static let shiftKeys: Set<UInt16> = [56, 60]
+    static let controlKeys: Set<UInt16> = [59, 62]
+    static let optionKeys: Set<UInt16> = [58, 61]
 
     public init() {}
 
     /// The guest's events for a press or release of the Mac key `code` (none for keys without a scancode, Fn).
     public mutating func key(macKeyCode code: UInt16, pressed: Bool) -> [Event] {
         guard let scancode = SpiceKeyMap.scancode(forMacKeyCode: code) else { return [] }
+        let tracked = Self.shiftKeys.union(Self.controlKeys).union(Self.optionKeys).union(macShortcuts ? [] : Self.commandKeys)
+        if tracked.contains(code) {
+            if pressed { modifiersDown.insert(code) } else { modifiersDown.remove(code) }
+        }
         guard macShortcuts else { return [pressed ? .press(scancode) : .release(scancode)] }
         if Self.commandKeys.contains(code) { return command(code, pressed: pressed) }
         guard pressed else { return [.release(scancode)] }
         return shortcutControl() + [.press(scancode)]
+    }
+
+    /// Before a key goes down: the modifiers the key comes with, as the Mac has them (`NSEvent.modifierFlags`), where
+    /// they differ from what the guest was told. A modifier pressed while another app or window had the keyboard
+    /// (⌘ held through ⌘-Tab into VMPane, Shift held over a click) never came here as its own key: without this, ⌘W
+    /// would type a w and Shift-1 a 1.
+    public mutating func sync(command: Bool, shift: Bool, control: Bool, option: Bool) -> [Event] {
+        var events: [Event] = []
+        var modifiers = [(shift, Self.shiftKeys, UInt16(56)), (control, Self.controlKeys, 59), (option, Self.optionKeys, 58)]
+        if !macShortcuts {
+            modifiers.append((command, Self.commandKeys, 55))  // the Windows key, as any modifier
+        } else if command, commandsDown.isEmpty {
+            commandsDown.insert(55)
+            commandUsed = true  // held since before: its release opens no Start menu
+        } else if !command, !commandsDown.isEmpty {
+            for code in commandsDown.sorted() { events += self.command(code, pressed: false) }
+        }
+        for (wanted, codes, left) in modifiers {
+            let held = modifiersDown.intersection(codes)
+            if wanted, held.isEmpty {
+                events += key(macKeyCode: left, pressed: true)
+            } else if !wanted, !held.isEmpty {
+                for code in held.sorted() { events += key(macKeyCode: code, pressed: false) }
+            }
+        }
+        return events
     }
 
     /// Before a mouse button goes down: with ⌘ held it is a Control-click (Windows' add-to-selection).
@@ -55,6 +91,7 @@ public struct SpiceKeyTranslator: Sendable {
     /// released by the caller.
     public mutating func reset() {
         commandsDown = []
+        modifiersDown = []
         controlDown = false
         commandUsed = false
     }
