@@ -49,6 +49,8 @@ extension HelperController {
                 if !hostFiles.isEmpty, caller != .ui, caller != .operator {
                     return .failure(RPCError(.policyDenied, "only VMPane or an operator session opens Mac files in the guest"))
                 }
+                // A locked guest is signed in first, with the password kept for it (the person's own request).
+                if let connection { await signInForPerson(identity(of: connection)) }
                 // Open already, with nothing to open: its window comes forward (a Dock click, ⌘-Tab), as a Mac app's does.
                 if hostFiles.isEmpty, wanted.files?.isEmpty ?? true, let front = seamlessWindows.windows(ofApp: wanted.id).first {
                     await seamlessActivate(front.id)

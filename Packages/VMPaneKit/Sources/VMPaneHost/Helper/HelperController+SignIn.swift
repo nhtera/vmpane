@@ -56,6 +56,26 @@ extension HelperController {
         }
     }
 
+    /// Seamless mode: the person opens a Windows app (its Mac app, `vmpane apps`) in a guest at its sign-in or lock
+    /// screen: VMPane first signs in with the password kept for the VM, as the person would. Their own request, so no
+    /// agent setting or question applies; nothing kept, or anything amiss, and the app opens behind the lock screen,
+    /// which seamless mode then shows ("Windows needs you").
+    func signInForPerson(_ caller: CallerIdentity) async {
+        guard caller.identity == .ui || caller.identity == .operator, !signingIn, let backend, state == .running,
+            let agent = await agentHub.waitForConnection(timeout: Self.appsWait),
+            await agentHub.status.peer?.hello.caps?.contains(AgentCap.sessionState) == true,
+            let session = try? await Self.sessionState(agent), session == .greeter || session == .locked,
+            let password = try? await keptPassword(backend)
+        else { return }
+        signingIn = true
+        defer { signingIn = false }
+        do {
+            _ = try await typePassword(password, backend: backend, agent: agent, admitted: agentGeneration, caller: caller)
+        } catch {
+            Self.log.notice("sign-in before opening an app failed: \(ErrorText.readable(error), privacy: .public)")
+        }
+    }
+
     /// The guest agent, when the VM lets agents sign in and its root service reports the login screen or a locked
     /// session; nil when it reports a signed-in one.
     private func signInAgent() async throws -> AgentConnection? {

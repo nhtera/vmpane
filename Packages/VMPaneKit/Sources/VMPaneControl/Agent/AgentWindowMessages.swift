@@ -163,12 +163,17 @@ public struct AgentWindowsList: Codable, Equatable, Sendable {
     public var foreground: UInt64?
     /// Unlisted windows (the taskbar, a notification) above a listed one that cross it: `[x, y, width, height]`.
     public var covers: [[Int32]]
+    /// The secure desktop has the screen (a UAC prompt, Ctrl-Alt-Del): only the whole display shows it.
+    public var secureDesktop: Bool
 
-    public init(seq: UInt64, windows: [AgentGuestWindow], foreground: UInt64? = nil, covers: [[Int32]] = []) {
+    public init(
+        seq: UInt64, windows: [AgentGuestWindow], foreground: UInt64? = nil, covers: [[Int32]] = [], secureDesktop: Bool = false
+    ) {
         self.seq = seq
         self.windows = windows
         self.foreground = foreground
         self.covers = covers
+        self.secureDesktop = secureDesktop
     }
 
     public init(from decoder: Decoder) throws {
@@ -177,6 +182,7 @@ public struct AgentWindowsList: Codable, Equatable, Sendable {
         windows = try values.decode([AgentGuestWindow].self, forKey: .windows)
         foreground = try values.decodeIfPresent(UInt64.self, forKey: .foreground)
         covers = try values.decodeIfPresent([[Int32]].self, forKey: .covers) ?? []
+        secureDesktop = try values.decodeIfPresent(Bool.self, forKey: .secureDesktop) ?? false
     }
 }
 
@@ -189,10 +195,12 @@ public struct AgentWindowsChanged: Codable, Equatable, Sendable {
     public var foreground: UInt64?
     /// The covers (`AgentWindowsList.covers`), when they changed.
     public var covers: [[Int32]]?
+    /// `AgentWindowsList.secureDesktop`, when it changed.
+    public var secureDesktop: Bool?
 
     public init(
         seq: UInt64, upserts: [AgentGuestWindow] = [], removed: [UInt64] = [], order: [UInt64]? = nil, foreground: UInt64? = nil,
-        covers: [[Int32]]? = nil
+        covers: [[Int32]]? = nil, secureDesktop: Bool? = nil
     ) {
         self.seq = seq
         self.upserts = upserts
@@ -200,6 +208,7 @@ public struct AgentWindowsChanged: Codable, Equatable, Sendable {
         self.order = order
         self.foreground = foreground
         self.covers = covers
+        self.secureDesktop = secureDesktop
     }
 
     public init(from decoder: Decoder) throws {
@@ -210,6 +219,7 @@ public struct AgentWindowsChanged: Codable, Equatable, Sendable {
         order = try values.decodeIfPresent([UInt64].self, forKey: .order)
         foreground = try values.decodeIfPresent(UInt64.self, forKey: .foreground)
         covers = try values.decodeIfPresent([[Int32]].self, forKey: .covers)
+        secureDesktop = try values.decodeIfPresent(Bool.self, forKey: .secureDesktop)
     }
 }
 

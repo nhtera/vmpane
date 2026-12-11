@@ -60,6 +60,8 @@ public final class LibraryStore {
     public var selection: UUID?
     /// The last failed action, for an alert.
     public var lastError: String?
+    /// Seamless mode: the Windows app being opened in each VM (by name), while it opens.
+    public var openingApps: [UUID: String] = [:]
     /// A Parallels VM opened from Finder, for the library window's import sheet.
     public var parallelsToImport: URL?
     /// An installer (.iso, .ipsw) opened with VMPane: the library window offers a new VM from it.

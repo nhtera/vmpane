@@ -763,6 +763,10 @@ pub struct WindowsList {
     /// At most [`crate::limits::MAX_WINDOWS`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub covers: Vec<[i32; 4]>,
+    /// The secure desktop has the screen (a UAC prompt, Ctrl-Alt-Del): no app window takes input until it is
+    /// answered, and the tracker cannot see it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secure_desktop: bool,
 }
 
 /// guest → host notification: windows that appeared or changed, windows that went, and the new stacking
@@ -784,6 +788,9 @@ pub struct WindowsChanged {
     /// The unlisted windows that cover listed ones (as in [`WindowsList::covers`]), when they changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub covers: Option<Vec<[i32; 4]>>,
+    /// Whether the secure desktop has the screen ([`WindowsList::secure_desktop`]), when that changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secure_desktop: Option<bool>,
 }
 
 /// `window.activate` / `window.close` / `window.minimize` params.

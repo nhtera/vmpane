@@ -81,6 +81,8 @@ actor QEMUSession {
             if let saved = options.stateDirectory {
                 try await QEMUState.load(qmp, from: layout.path(of: saved), memoryMiB: config.memory.mib)
                 try await qmp.execute("cont")
+                // Saved after an idle trim, the balloon would stay inflated.
+                if config.memory.balloon { await QEMUBalloon.release(qmp, memoryMiB: config.memory.mib) }
             }
             running = Running(qemu: record, swtpm: swtpm?.0, qmp: qmp, layout: layout)
             watch(qmp)
@@ -301,5 +303,13 @@ actor QEMUSession {
         // must not stay with a QEMU that is still there (`quit` waits, and terminates a QEMU that hangs).
         exitReason = "suspended"
         await quit(current)
+    }
+}
+
+extension QEMUSession {
+    /// `QEMUBalloon.trim` on the running VM (with a balloon).
+    func trimMemory() async {
+        guard let current = running, config.memory.balloon else { return }
+        await QEMUBalloon.trim(current.qmp)
     }
 }

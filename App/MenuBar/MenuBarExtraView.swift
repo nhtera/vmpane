@@ -53,8 +53,16 @@ struct WindowsAppsMenus: View {
             let apps = AppStubWriter(folder: AppStubWriter.folder(home: home, vmName: row.name, vmID: row.id), vmID: row.id).apps()
             if !apps.isEmpty {
                 Menu("\(row.name) Apps") {
+                    if let opening = store.openingApps[row.id] {
+                        Text("Opening \(opening)…")
+                        Divider()
+                    }
                     ForEach(apps, id: \.id) { app in
-                        Button(app.name) { Task { await store.openGuestApp(vm: row.id, app: app.id) } }
+                        Button(app.name) { Task { await store.openGuestApp(vm: row.id, app: app.id, name: app.name) } }
+                    }
+                    if row.isRunning {
+                        Divider()
+                        Button("Show Windows Desktop") { Task { await store.perform(.showWindow, on: row.id) } }
                     }
                 }
             }
@@ -69,7 +77,9 @@ struct MenuBarIcon: View {
 
     var body: some View {
         let acting = store.rows.contains(where: \.agentActive)
-        Image(systemName: acting ? "square.stack.3d.up.fill" : "square.stack.3d.up")
-            .accessibilityLabel(acting ? "VMPane, an AI agent is acting" : "VMPane")
+        // While a Windows app opens (its VM starting or resuming first), an hourglass.
+        let opening = !store.openingApps.isEmpty
+        Image(systemName: opening ? "hourglass" : acting ? "square.stack.3d.up.fill" : "square.stack.3d.up")
+            .accessibilityLabel(opening ? "VMPane, opening a Windows app" : acting ? "VMPane, an AI agent is acting" : "VMPane")
     }
 }

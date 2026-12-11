@@ -89,6 +89,26 @@ extension SpiceDisplay {
         crops.stop()
         crops.detach()
         seamless = nil
-        if let display { display.addRenderer(renderer) }
+        if let display, !desktopShown { display.addRenderer(renderer) }
+        desktopShown = false
     }
+
+    /// Seamless mode: the whole Windows display in the VM window, titled `title` (its lock screen, a UAC prompt, the
+    /// desktop the person asked for), or that window put away. Outside seamless mode, nothing.
+    public func showDesktop(_ shown: Bool, title: String) {
+        guard isSeamless else { return }
+        if shown != desktopShown, let display {
+            if shown { display.addRenderer(renderer) } else { display.removeRenderer(renderer) }
+        }
+        desktopShown = shown
+        if shown {
+            window.title = title
+            show()
+        } else {
+            window.orderOut(nil)
+        }
+    }
+
+    /// Whether the VM window shows the whole display in seamless mode.
+    public var isDesktopShown: Bool { desktopShown }
 }

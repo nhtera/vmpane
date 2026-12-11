@@ -106,6 +106,9 @@ public protocol VMBackend: AnyObject, GuestDisplaySource {
     func suspend(to stateDirectory: URL) async throws
     /// Saves RAM state of the *paused* VM into `stateDirectory` (for live snapshots); the VM stays paused.
     func saveState(to stateDirectory: URL) async throws
+    /// Before a suspend nobody waits on (seamless mode's idle suspend): the guest gives back the memory it has free,
+    /// so less is saved. Best effort; nothing by default.
+    func trimMemory() async
     func stop(_ mode: StopMode) async throws
     /// PNG of the guest display, longest edge at most `maxEdge`.
     func screenshot(maxEdge: Int) async throws -> Screenshot
@@ -128,6 +131,7 @@ public protocol VMBackend: AnyObject, GuestDisplaySource {
 
 extension VMBackend {
     public var typingPace: Duration { .milliseconds(8) }
+    public func trimMemory() async {}
     public func untypable(in text: String) -> Character? {
         text.first { character in KeyNames.stroke(for: character).flatMap { KeyNames.name(forHIDUsage: $0.usage) } == nil }
     }

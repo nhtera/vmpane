@@ -25,15 +25,23 @@ final class WindowCloser: NSObject, NSWindowDelegate {
     let model: HelperViewModel
     let controller: HelperController
     let hide: @MainActor () -> Void
+    /// Whether closing the window only puts it away (seamless mode's desktop window): the VM goes on as it is.
+    let onlyHides: @MainActor () -> Bool
 
-    init(model: HelperViewModel, controller: HelperController, hide: @escaping @MainActor () -> Void) {
+    init(
+        model: HelperViewModel, controller: HelperController, hide: @escaping @MainActor () -> Void,
+        onlyHides: @escaping @MainActor () -> Bool = { false }
+    ) {
         self.model = model
         self.controller = controller
         self.hide = hide
+        self.onlyHides = onlyHides
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        let onlyHides = onlyHides()
         hide()
+        guard !onlyHides else { return false }
         let (model, controller) = (model, controller)
         Task {
             switch await controller.currentConfig.ui.closeAction {

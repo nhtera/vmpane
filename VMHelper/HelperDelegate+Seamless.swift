@@ -41,7 +41,6 @@ extension HelperDelegate {
             .guestRect(for: screen.visibleFrame).integral
         let wanted = HelperController.SeamlessDisplay(
             widthPx: UInt32(pixels.width), heightPx: UInt32(pixels.height), scale: Double(scale), workArea: workArea)
-        let screenFrame = screen.frame
         Task { _ = await controller.seamlessPrepareConfig(widthPx: Int(pixels.width), heightPx: Int(pixels.height)) }
         // Guest apps are apps the person switches to: the helper is a regular app (Dock, ⌘-Tab) while they show.
         NSApp.setActivationPolicy(.regular)
@@ -52,6 +51,44 @@ extension HelperDelegate {
             close: { id in Task { await controller.seamlessClose(id) } },
             minimize: { id in Task { await controller.seamlessMinimize(id) } },
             quit: { pid in Task { await controller.seamlessQuit(pid: pid) } })
+        Self.wire(crops, to: controller)
+        seamlessLog.notice("seamless mode: asking for \(wanted.widthPx)x\(wanted.heightPx) at \(scale)x")
+        let screenFrame = screen.frame
+        Task {
+            await controller.runSeamless(
+                display: wanted,
+                update: { model, _ in
+                    let pcKeys = Set((await controller.currentConfig.ui.fields.pcKeysApps ?? []).map { $0.lowercased() })
+                    await MainActor.run {
+                        guard let guestSize = display.guestDisplaySize else { return }
+                        let geometry = SeamlessGeometry(guestSize: guestSize, screen: screenFrame, backingScale: scale)
+                        self.showSeamless(model, in: crops, geometry: geometry, pcKeys: pcKeys, controller)
+                    }
+                },
+                needsYou: { needed in
+                    await MainActor.run { self.followNeedsYou(needed, display: display) }
+                })
+        }
+    }
+
+    /// The guest's windows as the crops (minimized ones too: their Mac windows wait in the Dock), the Dock menu and
+    /// the app in front.
+    @MainActor private func showSeamless(
+        _ model: SeamlessModel, in crops: SeamlessCrops, geometry: SeamlessGeometry, pcKeys: Set<String>, _ controller: HelperController
+    ) {
+        let shown = model.shown.compactMap { Self.seamlessWindow($0, on: geometry) }
+        let minimized = model.appWindows.filter { $0.state == .minimized }.map(Self.minimizedWindow)
+        crops.pcKeysApps = pcKeys
+        crops.show(shown + minimized, foreground: model.foreground, geometry: geometry)
+        seamlessDock?.windows = SeamlessDock.windows(of: model)
+        followFrontApp(model, controller)
+        let size = geometry.guestSize
+        seamlessLog.debug("seamless update \(model.seq ?? 0): \(shown.count) windows, guest \(Int(size.width))x\(Int(size.height))")
+    }
+
+    /// The crops' requests to the guest: activation, close, minimize, focus for the clipboard, title-bar moves and
+    /// typed text (each piece in order, after the one before).
+    @MainActor private static func wire(_ crops: SeamlessCrops, to controller: HelperController) {
         crops.onActivate = { id in Task { await controller.seamlessActivate(id) } }
         crops.onClose = { id in Task { await controller.seamlessClose(id) } }
         crops.onMinimize = { id in Task { await controller.seamlessMinimize(id) } }
@@ -59,7 +96,6 @@ extension HelperDelegate {
         crops.onFocus = { focused in Task { await controller.windowFocusChanged(focused) } }
         crops.isTitleBar = { id, point in await controller.seamlessIsTitleBar(id, x: Int(point.x), y: Int(point.y)) }
         crops.onMove = { id, rect in Task { await controller.seamlessMove(id, to: rect) } }
-        // In order: each piece of text after the one before.
         let typing = AsyncStream.makeStream(of: (text: String, erase: Int, done: @MainActor () -> Void).self)
         crops.onType = { typing.continuation.yield(($0, $1, $2)) }
         Task {
@@ -68,25 +104,26 @@ extension HelperDelegate {
                 await piece.done()
             }
         }
-        seamlessLog.notice("seamless mode: asking for \(wanted.widthPx)x\(wanted.heightPx) at \(scale)x")
-        Task {
-            await controller.runSeamless(display: wanted) { model, _ in
-                let pcKeys = Set((await controller.currentConfig.ui.fields.pcKeysApps ?? []).map { $0.lowercased() })
-                await MainActor.run {
-                    guard let guestSize = display.guestDisplaySize else { return }
-                    let geometry = SeamlessGeometry(guestSize: guestSize, screen: screenFrame, backingScale: scale)
-                    let shown = model.shown.compactMap { Self.seamlessWindow($0, on: geometry) }
-                    // Minimized ones too: their Mac windows wait in the Dock.
-                    let minimized = model.appWindows.filter { $0.state == .minimized }.map(Self.minimizedWindow)
-                    crops.pcKeysApps = pcKeys
-                    crops.show(shown + minimized, foreground: model.foreground, geometry: geometry)
-                    self.seamlessDock?.windows = SeamlessDock.windows(of: model)
-                    self.followFrontApp(model, controller)
-                    seamlessLog.debug(
-                        "seamless update \(model.seq ?? 0): \(shown.count) windows, guest \(Int(guestSize.width))x\(Int(guestSize.height))")
-                }
-            }
+    }
+
+    /// Windows waits for the person (or no longer does): the desktop shows, or goes once it showed for that.
+    @MainActor private func followNeedsYou(_ needed: Bool, display: SpiceDisplay) {
+        if needed {
+            showSeamlessDesktop(display, because: .needsYou)
+        } else if seamlessDesktopReason == .needsYou {
+            seamlessDesktopReason = nil
+            display.showDesktop(false, title: "")
         }
+    }
+
+    /// Shows the whole Windows display in the VM window: asked for, or because Windows waits for the person (its lock
+    /// screen, a UAC prompt), which also bounces the Dock icon. Put away when the person closes it, or once Windows no
+    /// longer waits (unless they asked for it).
+    @MainActor func showSeamlessDesktop(_ display: SpiceDisplay, because reason: SeamlessDesktopReason) {
+        let name = windowModel?.name ?? display.window.title
+        if seamlessDesktopReason != .asked { seamlessDesktopReason = reason }
+        display.showDesktop(true, title: reason == .needsYou ? "Windows needs you — \(name)" : "\(name) — Windows desktop")
+        if reason == .needsYou { NSApp.requestUserAttention(.criticalRequest) }
     }
 
     /// The Windows app in front as the helper's icon and app menu (`SeamlessAppIdentity`), once its Mac app is known.
@@ -199,4 +236,12 @@ final class SeamlessAppIdentity {
         main.insertItem(holder, at: min(1, main.items.count))
         item = holder
     }
+}
+
+/// Why seamless mode shows the Windows desktop.
+enum SeamlessDesktopReason {
+    /// The person asked (Show Windows Desktop).
+    case asked
+    /// Windows waits for the person where no app window shows it: its lock or sign-in screen, a UAC prompt.
+    case needsYou
 }

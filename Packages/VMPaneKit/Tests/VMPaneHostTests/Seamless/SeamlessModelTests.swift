@@ -125,3 +125,14 @@ private func window(_ id: UInt64, _ rect: [Int32] = [10, 20, 300, 200], state: A
         AgentGuestWindow.self, from: Data(#"{"id":5,"rect":[0,0,1,1],"aumid":"App\u0007!Id"}"#.utf8))
     #expect(decoded.aumid == "App!Id")
 }
+
+/// A UAC prompt (the secure desktop) is in the list and comes and goes in changes.
+@Test func theSecureDesktopFollowsListsAndChanges() {
+    var model = SeamlessModel()
+    model.reset(AgentWindowsList(seq: 1, windows: [window(1)], secureDesktop: true))
+    #expect(model.secureDesktop)
+    #expect(model.apply(AgentWindowsChanged(seq: 2, foreground: 1)) == .applied)
+    #expect(model.secureDesktop)  // not named: as it was
+    #expect(model.apply(AgentWindowsChanged(seq: 3, foreground: 1, secureDesktop: false)) == .applied)
+    #expect(!model.secureDesktop)
+}

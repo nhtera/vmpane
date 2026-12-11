@@ -6,11 +6,14 @@ extension LibraryStore {
     /// Seamless mode's Mac apps (`vmpane://open?vm=…&app=…`): starts the VM in the background when it is not running
     /// (a suspended one resumes), then has it launch the app, with `files` (from Finder) copied in for it to open. A cold start takes a while: the launch is asked again
     /// until the guest tools answer (about three minutes at most).
-    public func openGuestApp(vm id: UUID, app: String, files: [URL] = []) async {
+    public func openGuestApp(vm id: UUID, app: String, name: String? = nil, files: [URL] = []) async {
         guard let row = row(id) else {
             lastError = "That Windows app's VM is no longer in VMPane."
             return
         }
+        // The menu bar shows the wait (a start or resume first takes a few seconds).
+        openingApps[id] = name ?? "a Windows app"
+        defer { openingApps[id] = nil }
         if !row.isRunning { await perform(.start(headless: true), on: id) }
         for attempt in 1...6 {
             do {
