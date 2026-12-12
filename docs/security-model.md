@@ -74,6 +74,8 @@ What it can reach then:
 - Windows' notifications reach Notification Center as text only: the app id, title and body the agent read from the
   user's notification database, cleaned and capped (512 characters, at most 30 a minute), shown under the name of the
   Mac app VMPane made (or the id's last part), never with the guest's images or actions.
+- The notification area's menu shows what the guest says its icons are: names cleaned and capped, pictures kept
+  only as PNG (decoded by AppKit, at most 64 KiB). Choosing one only asks the guest to click that icon.
 - Opening a Windows app at the guest's lock or sign-in screen types the password kept for the VM, with the checks
   `vm.signIn` makes (the root service's lock state, a password field found on the screen), and only for the
   person's own request (the app, or an operator `vmpane` session): an agent's `vm.apps.launch` never signs in, and

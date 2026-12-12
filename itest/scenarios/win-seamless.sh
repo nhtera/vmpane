@@ -87,6 +87,18 @@ scenario_run() {
         it_fail "the toast did not reach the helper" || return 1
     echo "$IT_SCENARIO: a Windows toast reached the Mac"
 
+    # The notification area's menu (the helper's status item), read and pressed through Accessibility: choosing
+    # Windows Security's icon opens its window as a Mac window.
+    it_tray_menu() { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to get name of menu items of menu 1 of menu bar item 1 of menu bar 2" 2>/dev/null; }
+    osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to perform action \"AXPress\" of menu bar item 1 of menu bar 2" >/dev/null ||
+        it_fail "no notification-area menu in the menu bar" || return 1
+    it_wait_for 20 bash -c "osascript -e 'tell application \"System Events\" to tell (first process whose unix id is $pid) to get name of menu items of menu 1 of menu bar item 1 of menu bar 2' | grep -q 'Windows Security'" ||
+        it_fail "Windows Security is not in the notification-area menu: $(it_tray_menu)" || return 1
+    osascript -e "tell application \"System Events\" to tell (first process whose unix id is $pid) to perform action \"AXPress\" of (first menu item of menu 1 of menu bar item 1 of menu bar 2 whose name starts with \"Windows Security\")" >/dev/null
+    it_wait_for 30 it_mac_windows 'Windows Security' >/dev/null || it_fail "choosing Windows Security's icon opened no window" || return 1
+    echo "$IT_SCENARIO: the notification area's menu opened Windows Security"
+    it_agent_exec 'taskkill /IM SecHealthUI.exe /F' >/dev/null 2>&1
+
     # The Windows app in front names a menu of the helper's menu bar (read through Accessibility, nothing pressed).
     it_wait_for 10 bash -c "osascript -e 'tell application \"System Events\" to get name of menu bar items of menu bar 1 of (first process whose unix id is $pid)' | grep -q Notepad" ||
         it_fail "no Notepad menu in the helper's menu bar: $(osascript -e "tell application \"System Events\" to get name of menu bar items of menu bar 1 of (first process whose unix id is $pid)" 2>&1)" || return 1

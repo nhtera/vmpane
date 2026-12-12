@@ -47,6 +47,7 @@ extension HelperDelegate {
         Self.wire(crops, to: controller)
         followDisplays(controller)
         seamlessNotifier = SeamlessNotifier(controller: controller)
+        followTray(controller)
         seamlessLog.notice("seamless mode: asking for \(wanted.widthPx)x\(wanted.heightPx) at \(wanted.scale)x")
         Task {
             await controller.runSeamless(

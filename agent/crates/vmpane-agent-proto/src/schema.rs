@@ -115,6 +115,8 @@ pub fn protocol_document() -> Value {
             Some(cap::NOTIFICATIONS),
         ),
         notification::<GuestNotification>(&mut g, method::NOTIFICATIONS_SHOWN),
+        request::<Empty, TrayList>(&mut g, method::TRAY_LIST, Some(cap::TRAY)),
+        request::<TrayClickParams, Empty>(&mut g, method::TRAY_CLICK, Some(cap::TRAY)),
         request::<WindowIdParams, Empty>(&mut g, method::WINDOW_ACTIVATE, Some(cap::WINDOWS)),
         request::<WindowIdParams, Empty>(&mut g, method::WINDOW_CLOSE, Some(cap::WINDOWS)),
         request::<WindowIdParams, Empty>(&mut g, method::WINDOW_MINIMIZE, Some(cap::WINDOWS)),

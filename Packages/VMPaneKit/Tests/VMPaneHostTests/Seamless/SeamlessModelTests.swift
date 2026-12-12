@@ -148,3 +148,14 @@ private func window(_ id: UInt64, _ rect: [Int32] = [10, 20, 300, 200], state: A
         AppStubWriter.displayName(ofAppID: #"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"#) == "powershell"
     )
 }
+
+/// A notification-area icon from the guest: its name cleaned, a picture kept only when it is a PNG.
+@Test func aTrayIconKeepsOnlyAPNGPicture() throws {
+    let png = Data([0x89, 0x50, 0x4E, 0x47, 1, 2]).base64EncodedString()
+    let list = try JSONDecoder().decode(
+        AgentTrayList.self,
+        from: Data(#"{"items":[{"index":0,"name":"OneDrive\u0007","png":"\#(png)"},{"index":1,"name":"Bad","png":"aGVsbG8="}]}"#.utf8))
+    #expect(list.items[0].name == "OneDrive")
+    #expect(list.items[0].png?.count == 6)
+    #expect(list.items[1].png == nil)
+}

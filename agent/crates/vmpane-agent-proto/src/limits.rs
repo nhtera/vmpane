@@ -37,6 +37,8 @@ pub const MAX_WINDOWS_CHANGED_PER_SECOND: u32 = 30;
 /// characters.
 pub const MAX_NOTIFICATIONS_PER_MINUTE: u32 = 30;
 pub const NOTIFICATION_MAX_TEXT: usize = 512;
+/// `tray.list`: at most this many icons; their names this many characters.
+pub const MAX_TRAY_ITEMS: usize = 64;
 /// `input.text`: at most this many characters in one call.
 pub const INPUT_TEXT_MAX: usize = 4096;
 /// `apps.list`: at most this many apps; `apps.launch`: at most this many files.

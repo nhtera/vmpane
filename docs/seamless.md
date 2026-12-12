@@ -52,6 +52,12 @@ Turning seamless mode off takes effect when the VM next starts, with its desktop
   it; the word being composed is not shown in the Windows app before that.
 - The clipboard is shared while a Windows window is in front, as it is while the VM window is.
 
+## The notification area
+
+Windows' notification area (its system tray) is in the Mac's menu bar, as a menu of the icons there: choose an icon
+to click it, or hold ⌥ and choose it for its menu, which then shows like any Windows menu. The icons are read when you
+open the menu, so it takes a moment.
+
 ## Notifications
 
 The notifications Windows apps show appear in the Mac's Notification Center, under the app's name; click one to bring
@@ -89,6 +95,5 @@ seconds, and a suspended VM uses no CPU or memory on your Mac.
 ## Limits
 
 - 3D apps and games that need DirectX acceleration do not run well: Windows' display is a 2D virtio GPU.
-- Windows' system tray stays in Windows (the taskbar is hidden): open the Windows desktop to reach it.
 - VoiceOver cannot read Windows apps' windows: they are pictures of Windows' display.
 - While a window is being raised, its Mac window can show the window that covered it in Windows for one frame.

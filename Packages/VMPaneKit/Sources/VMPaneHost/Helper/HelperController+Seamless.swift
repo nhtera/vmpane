@@ -170,6 +170,33 @@ extension HelperController {
         try? RPCParams.decode(T.self, from: notice.params).get()
     }
 
+    /// The notification area's icons (`tray.list`), none without the cap; at most 64.
+    public func seamlessTrayItems() async -> [AgentTrayItem] {
+        guard let connection = await agentHub.connection, await agentHub.status.peer?.hello.caps?.contains(AgentCap.tray) == true,
+            let call = try? await connection.call(AgentMethod.trayList, [:], timeout: .seconds(10)),
+            let list = try? RPCParams.decode(AgentTrayList.self, from: call.result).get()
+        else { return [] }
+        return Array(list.items.prefix(64))
+    }
+
+    /// Whether the agent can show the notification area (`AgentCap.tray`).
+    public var seamlessHasTray: Bool {
+        get async { await agentHub.status.peer?.hello.caps?.contains(AgentCap.tray) == true }
+    }
+
+    /// Clicks a notification-area icon (left: as a click there; right: its menu).
+    public func seamlessTrayClick(_ item: AgentTrayItem, right: Bool) async {
+        guard let connection = await agentHub.connection else { return }
+        let params: JSONValue = .object([
+            "index": .int(Int64(item.index)), "name": .string(item.name), "button": .string(right ? "right" : "left"),
+        ])
+        do {
+            _ = try await connection.call(AgentMethod.trayClick, params, timeout: .seconds(10))
+        } catch {
+            Self.log.notice("tray.click failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
     /// Asks the agent for the toasts Windows shows from now on (`notifications.watch`), unless the VM keeps them in
     /// Windows (`ui.windowsNotifications` false) or the agent cannot.
     private func seamlessWatchNotifications() async {

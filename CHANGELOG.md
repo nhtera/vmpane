@@ -18,6 +18,8 @@ the Dock, and suspends itself when no app is open.
   Windows Desktop shows the rest. The VM suspends after 15 minutes with no app open, giving back its free memory
   first. See [Windows apps on your Mac](docs/seamless.md).
 - `vmpane apps list|launch|open` and the read-only MCP tool `vm_apps`.
+- In seamless mode Windows' notification area (its system tray) is a menu in the Mac's menu bar: choose an icon to click
+  it, hold ⌥ for its menu.
 - In seamless mode Windows' notifications appear in the Mac's Notification Center (Settings › Display, on by default);
   clicking one brings its app forward.
 

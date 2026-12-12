@@ -617,9 +617,44 @@ mod dpi {
 }
 
 /// What `shell.seamless {on}` changed, to put back at `{on: false}`.
+/// Runs `op` with the taskbar shown (seamless mode hides it: the notification area's icons are in UI Automation only
+/// while it shows), then hides it again and puts back the work area. Outside seamless mode, just `op`.
+pub fn with_taskbar<T>(op: impl FnOnce() -> T) -> T {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SPI_SETWORKAREA, SPIF_SENDCHANGE, SystemParametersInfoW,
+    };
+    let mut before = SHELL_BEFORE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(state) = before.as_mut() else {
+        drop(before);
+        return op();
+    };
+    state.promoted.extend(crate::os::tray::promote_all());
+    taskbar(true);
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    let result = op();
+    taskbar(false);
+    let mut area = state.current;
+    // SAFETY: SPI_SETWORKAREA reads one RECT.
+    let _ = unsafe {
+        SystemParametersInfoW(
+            SPI_SETWORKAREA,
+            0,
+            Some(std::ptr::from_mut(&mut area).cast()),
+            SPIF_SENDCHANGE,
+        )
+    };
+    result
+}
+
 struct ShellBefore {
     work_area: RECT,
     transparency: Option<u32>,
+    /// The work area seamless mode set last (put back after the taskbar showed for the tray).
+    current: RECT,
+    /// Notification-area icons this mode promoted (`NotifyIconSettings` subkeys), demoted again when it ends.
+    promoted: Vec<String>,
 }
 
 static SHELL_BEFORE: Mutex<Option<ShellBefore>> = Mutex::new(None);
@@ -653,6 +688,8 @@ pub fn shell_seamless(on: bool, work_area: Option<[i32; 4]>) -> std::io::Result<
             *before = Some(ShellBefore {
                 work_area: area,
                 transparency: read_dword(PERSONALIZE, "EnableTransparency"),
+                current: area,
+                promoted: Vec::new(),
             });
         }
         taskbar(false);
@@ -676,7 +713,13 @@ pub fn shell_seamless(on: bool, work_area: Option<[i32; 4]>) -> std::io::Result<
             )
         }
         .map_err(std::io::Error::other)?;
+        if let Some(state) = before.as_mut() {
+            state.current = area;
+            let promoted = crate::os::tray::promote_all();
+            state.promoted.extend(promoted);
+        }
     } else if let Some(mut previous) = before.take() {
+        crate::os::tray::demote(&previous.promoted);
         taskbar(true);
         match previous.transparency {
             Some(value) => write_dword(PERSONALIZE, "EnableTransparency", value)?,
@@ -756,7 +799,7 @@ fn settings_changed(area: &str) {
     }
 }
 
-fn read_dword(key: &str, name: &str) -> Option<u32> {
+pub(super) fn read_dword(key: &str, name: &str) -> Option<u32> {
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
     use windows::core::HSTRING;
     let mut value = 0u32;
@@ -778,7 +821,7 @@ fn read_dword(key: &str, name: &str) -> Option<u32> {
     Some(value)
 }
 
-fn write_dword(key: &str, name: &str, value: u32) -> std::io::Result<()> {
+pub(super) fn write_dword(key: &str, name: &str, value: u32) -> std::io::Result<()> {
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_DWORD, RegSetKeyValueW};
     use windows::core::HSTRING;
     // SAFETY: the data is a u32 of the size given.
