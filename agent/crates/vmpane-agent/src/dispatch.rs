@@ -45,6 +45,7 @@ fn required_cap(name: &str) -> Option<&'static str> {
         | method::WINDOW_MOVE => cap::WINDOWS,
         method::INPUT_TEXT => cap::INPUT_TEXT,
         method::APPS_LIST | method::APPS_ICON | method::APPS_LAUNCH => cap::APPS,
+        method::NOTIFICATIONS_WATCH => cap::NOTIFICATIONS,
         _ => return None,
     })
 }
@@ -178,6 +179,7 @@ pub async fn handle(
         | method::APPS_LIST
         | method::APPS_ICON
         | method::APPS_LAUNCH
+        | method::NOTIFICATIONS_WATCH
         | method::DISPLAY_SET => {
             // The desktop's windows and display are the signed-in user's: served by their session helper, which
             // sends `windows.changed` on through us once it was asked for the list.
@@ -186,7 +188,7 @@ pub async fn handle(
             })?;
             // Checked here, relayed re-encoded: the helper is never handed what the host sent as it came.
             let params = match name {
-                method::WINDOWS_LIST | method::APPS_LIST => {
+                method::WINDOWS_LIST | method::APPS_LIST | method::NOTIFICATIONS_WATCH => {
                     relay_params(&request.decode_params::<Empty>()?)
                 }
                 method::DISPLAY_SET => relay_params(&request.decode_params::<DisplaySetParams>()?),
@@ -278,6 +280,7 @@ async fn handle_in_session(
             crate::wintrack::lower(request.decode_params()?).await
         }
         method::APPS_LIST if crate::apps::SUPPORTED => crate::apps::list().await,
+        method::NOTIFICATIONS_WATCH if crate::notify::SUPPORTED => crate::notify::watch(conn).await,
         method::APPS_ICON if crate::apps::SUPPORTED => {
             crate::apps::icon(request.decode_params()?).await
         }

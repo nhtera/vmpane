@@ -27,6 +27,10 @@ extension AgentMethod {
     public static let appsList = "apps.list"
     public static let appsIcon = "apps.icon"
     public static let appsLaunch = "apps.launch"
+    /// Starts `notifications.shown` on the connection (`AgentCap.notifications`, Windows guests).
+    public static let notificationsWatch = "notifications.watch"
+    /// guest → host: a toast Windows showed, at most 30 a minute.
+    public static let notificationsShown = "notifications.shown"
 }
 
 /// Seamless mode's caps (Windows guests).
@@ -37,6 +41,33 @@ extension AgentCap {
     public static let inputText = "input.text"
     /// `apps.list`, `apps.icon`, `apps.launch` (Windows guests).
     public static let apps = "apps"
+    /// `notifications.watch`, `notifications.shown` (Windows guests).
+    public static let notifications = "notifications"
+}
+
+/// A toast Windows showed. Every string is the guest's: untrusted, cleaned and capped.
+public struct AgentGuestNotification: Codable, Equatable, Sendable {
+    /// The app that sent it, by its AppUserModelID (an `apps.list` id).
+    public var app: String
+    public var title: String
+    public var body: String
+
+    public init(app: String, title: String, body: String = "") {
+        self.app = app
+        self.title = title
+        self.body = body
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        app = GuestText.clean(try values.decodeIfPresent(String.self, forKey: .app) ?? "", maxLength: 1024)
+        title = GuestText.clean(try values.decodeIfPresent(String.self, forKey: .title) ?? "", maxLength: 512)
+        // Line breaks kept between the body's lines, each line cleaned.
+        let body = try values.decodeIfPresent(String.self, forKey: .body) ?? ""
+        self.body = String(
+            body.split(separator: "\n", omittingEmptySubsequences: false).prefix(16)
+                .map { GuestText.clean(String($0), maxLength: 512) }.joined(separator: "\n").prefix(1024))
+    }
 }
 
 // MARK: display (seamless mode sets it)

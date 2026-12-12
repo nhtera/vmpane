@@ -23,6 +23,12 @@ extension SettingsSheet {
                         }
                     }
                 }
+                row("ui.windowsNotifications") {
+                    Toggle(isOn: windowsNotifications) {
+                        Text("Show Windows notifications on the Mac")
+                        Text("In Notification Center, from the Windows apps that send them. The VM's next start.")
+                    }
+                }
                 row("ui.pcKeysApps") {
                     TextField(value: pcKeysApps, format: ProgramList(), prompt: Text("mstsc.exe, game.exe")) {
                         Text("⌘ is the Windows key in")
@@ -52,6 +58,12 @@ extension SettingsSheet {
         Binding(
             get: { model.draft.ui.pcKeysApps ?? [] },
             set: { model.draft.ui.pcKeysApps = $0.isEmpty ? nil : Array($0.prefix(64)) })
+    }
+
+    private var windowsNotifications: Binding<Bool> {
+        Binding(
+            get: { model.draft.ui.windowsNotifications ?? true },
+            set: { model.draft.ui.windowsNotifications = $0 ? nil : false })
     }
 
     private var idleMinutes: Binding<Int> {

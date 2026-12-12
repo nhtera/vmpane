@@ -28,7 +28,8 @@ scenario_run() {
     golden=$(it_golden_windows) || status=$?
     ((status == 0)) || return "$status"
     work=$(mktemp -d /tmp/vp-ws.XXXXXX)
-    export VMPANE_SUPPORT_DIR="$work/s" VMPANE_SEAMLESS_APPS_DIR="$work/apps"
+    # Windows' toasts are logged, not posted: Notification Center would ask its question on the Mac's screen.
+    export VMPANE_SUPPORT_DIR="$work/s" VMPANE_SEAMLESS_APPS_DIR="$work/apps" VMPANE_NO_USER_NOTIFICATIONS=1
     mkdir -p "$VMPANE_SUPPORT_DIR/VMs"
     bundle="$VMPANE_SUPPORT_DIR/VMs/W.vmpane"
     it_clone_bundle "$golden" "$bundle"
@@ -77,6 +78,14 @@ scenario_run() {
     sleep 3
     (($(it_mac_windows Notepad | wc -l) == 1)) || it_fail "opening Notepad again made another window" || return 1
     echo "$IT_SCENARIO: opened again, Notepad came forward"
+
+    # A toast shown in Windows reaches the helper (logged under its app's id).
+    it_push "$VMPANE_ROOT/itest/lib/windows-toast.ps1" 'C:\Users\Public\toast.ps1' || it_fail "push failed" || return 1
+    it_agent_exec --user 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\Public\toast.ps1' >/dev/null ||
+        it_fail "showing a toast failed" || return 1
+    it_wait_for 20 bash -c "/usr/bin/log show --last 1m --predicate 'processID == $pid AND category == \"notifications\"' | grep -q 'Windows notification from .*powershell.exe'" ||
+        it_fail "the toast did not reach the helper" || return 1
+    echo "$IT_SCENARIO: a Windows toast reached the Mac"
 
     # The Windows app in front names a menu of the helper's menu bar (read through Accessibility, nothing pressed).
     it_wait_for 10 bash -c "osascript -e 'tell application \"System Events\" to get name of menu bar items of menu bar 1 of (first process whose unix id is $pid)' | grep -q Notepad" ||

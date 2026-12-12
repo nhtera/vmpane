@@ -71,6 +71,9 @@ What it can reach then:
   launched only by an id `apps.list` named), and the guest's "secure desktop" flag only shows the Windows display
   in the VM window (the Dock icon bounces at most once a minute). Whether Windows is locked comes from the agent's
   root service (`session.state`), which the signed-in user cannot set.
+- Windows' notifications reach Notification Center as text only: the app id, title and body the agent read from the
+  user's notification database, cleaned and capped (512 characters, at most 30 a minute), shown under the name of the
+  Mac app VMPane made (or the id's last part), never with the guest's images or actions.
 - Opening a Windows app at the guest's lock or sign-in screen types the password kept for the VM, with the checks
   `vm.signIn` makes (the root service's lock state, a password field found on the screen), and only for the
   person's own request (the app, or an operator `vmpane` session): an agent's `vm.apps.launch` never signs in, and

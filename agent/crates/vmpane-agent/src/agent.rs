@@ -77,6 +77,9 @@ impl Agent {
                 if crate::wintrack::SUPPORTED {
                     caps.extend([cap::WINDOWS, cap::DISPLAY, cap::INPUT_TEXT, cap::APPS]);
                 }
+                if crate::notify::SUPPORTED {
+                    caps.push(cap::NOTIFICATIONS);
+                }
                 caps
             }
             Role::Daemon => {
@@ -102,6 +105,9 @@ impl Agent {
                 }
                 if crate::wintrack::SUPPORTED {
                     caps.extend([cap::WINDOWS, cap::DISPLAY, cap::INPUT_TEXT, cap::APPS]);
+                }
+                if crate::notify::SUPPORTED {
+                    caps.push(cap::NOTIFICATIONS);
                 }
                 caps
             }

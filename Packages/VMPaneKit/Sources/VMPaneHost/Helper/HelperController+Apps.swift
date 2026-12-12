@@ -127,6 +127,16 @@ extension HelperController {
         return appStubWriter().stubs().first { window.belongs(toApp: $0.id) }
     }
 
+    /// App `id`'s windows, top to bottom (minimized ones too).
+    public func seamlessWindowsOfApp(_ id: String) -> [UInt64] {
+        seamlessWindows.windows(ofApp: id).map(\.id)
+    }
+
+    /// The Mac app of the guest app `id` (a toast's sender), when it has one.
+    public func seamlessAppStub(forApp id: String) -> AppStubWriter.Stub? {
+        appStubWriter().stubs().first { $0.id.caseInsensitiveCompare(id) == .orderedSame }
+    }
+
     /// Seamless mode: a Mac app (`AppStubWriter`) for each of the guest's apps, in `~/Applications/VMPane Apps/<VM>`,
     /// new ones with their icon; stubs of apps the guest no longer has go. Run once per agent connection.
     func refreshAppStubs() async {

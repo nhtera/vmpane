@@ -183,6 +183,15 @@ public struct AppStubWriter: Sendable {
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    /// A name for an app without a Mac app, from its id's last part: `Microsoft.WindowsCalculator_8wekyb3d8bbwe!App` → `Microsoft.WindowsCalculator`,
+    /// `…\powershell.exe` → `powershell`.
+    public static func displayName(ofAppID id: String) -> String {
+        let last = id.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map(String.init) ?? id
+        let name = last.split(separator: "!").first.map(String.init) ?? last
+        let bare = name.split(separator: "_").first.map(String.init) ?? name
+        return bare.lowercased().hasSuffix(".exe") ? String(bare.dropLast(4)) : bare
+    }
+
     /// The Mac apps there, by name: (Windows app id, name), for menus.
     public func apps() -> [(id: String, name: String)] {
         stubs().map { ($0.id, $0.name) }

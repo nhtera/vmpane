@@ -34,21 +34,20 @@ extension HelperController {
             let execs = agentExecs
             let clipboard = clipboardAttach(connection, peer: peer)
             let seamless = seamlessEvents.continuation
+            let notices = guestNotices.continuation
             if peer.hello.caps?.contains(AgentCap.windows) == true { seamless.yield(.connected) }
             Task {
                 for await notice in connection.notifications {
                     switch notice.method {
                     case AgentMethod.execExited:
-                        if case .success(let exited) = RPCParams.decode(AgentExecExited.self, from: notice.params) {
-                            await execs.exited(exited, on: connection)
-                        }
+                        if let exited: AgentExecExited = Self.decoded(notice) { await execs.exited(exited, on: connection) }
                     case AgentMethod.clipboardChanged:
                         // Not awaited: a fetch's guest commands (a folder's listing) end with notices from this loop.
                         Task { await clipboard?.guestChanged() }
                     case AgentMethod.windowsChanged:
-                        if case .success(let changed) = RPCParams.decode(AgentWindowsChanged.self, from: notice.params) {
-                            seamless.yield(.changed(changed))
-                        }
+                        if let changed: AgentWindowsChanged = Self.decoded(notice) { seamless.yield(.changed(changed)) }
+                    case AgentMethod.notificationsShown:
+                        if let shown: AgentGuestNotification = Self.decoded(notice) { notices.yield(shown) }
                     default:
                         break
                     }

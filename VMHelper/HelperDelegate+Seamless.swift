@@ -46,6 +46,7 @@ extension HelperDelegate {
             quit: { pid in Task { await controller.seamlessQuit(pid: pid) } })
         Self.wire(crops, to: controller)
         followDisplays(controller)
+        seamlessNotifier = SeamlessNotifier(controller: controller)
         seamlessLog.notice("seamless mode: asking for \(wanted.widthPx)x\(wanted.heightPx) at \(wanted.scale)x")
         Task {
             await controller.runSeamless(

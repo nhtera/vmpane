@@ -161,7 +161,26 @@ extension HelperController {
         guard let shown = await seamlessSetDisplay(display) else { return nil }
         await seamlessShell(enabled: true, workArea: display.workArea)
         Task { await self.refreshAppStubs() }
+        await seamlessWatchNotifications()
         return shown
+    }
+
+    /// A guest notification's params as `T`, or nil when they are not one.
+    static func decoded<T: Decodable>(_ notice: RPCRequest) -> T? {
+        try? RPCParams.decode(T.self, from: notice.params).get()
+    }
+
+    /// Asks the agent for the toasts Windows shows from now on (`notifications.watch`), unless the VM keeps them in
+    /// Windows (`ui.windowsNotifications` false) or the agent cannot.
+    private func seamlessWatchNotifications() async {
+        guard config.ui.fields.windowsNotifications != false, let connection = await agentHub.connection,
+            await agentHub.status.peer?.hello.caps?.contains(AgentCap.notifications) == true
+        else { return }
+        do {
+            _ = try await connection.call(AgentMethod.notificationsWatch, [:], timeout: .seconds(10))
+        } catch {
+            Self.log.notice("notifications.watch failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// `windows.list`, or nil without an agent, a signed-in user or the cap.

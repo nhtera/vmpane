@@ -82,6 +82,12 @@ pub mod method {
     /// The apps the signed-in user can start (the Start menu's All apps: desktop programs and Store apps), served by
     /// the session helper ([`cap::APPS`]).
     pub const APPS_LIST: &str = "apps.list";
+    /// Starts `notifications.shown` on this connection (and no other): the notifications Windows shows from now on
+    /// ([`cap::NOTIFICATIONS`]).
+    pub const NOTIFICATIONS_WATCH: &str = "notifications.watch";
+    /// guest → host notification: a notification Windows showed (a toast), at most
+    /// [`crate::limits::MAX_NOTIFICATIONS_PER_MINUTE`] a minute, only to a host that asked.
+    pub const NOTIFICATIONS_SHOWN: &str = "notifications.shown";
     /// An app's icon as PNG ([`cap::APPS`]).
     pub const APPS_ICON: &str = "apps.icon";
     /// Starts an app, optionally opening files with it ([`cap::APPS`]).
@@ -128,6 +134,8 @@ pub mod cap {
     pub const INPUT_TEXT: &str = "input.text";
     /// `apps.list`, `apps.icon`, `apps.launch` (Windows guests).
     pub const APPS: &str = "apps";
+    /// `notifications.watch`, `notifications.shown` (Windows guests): the signed-in user's toasts.
+    pub const NOTIFICATIONS: &str = "notifications";
 }
 
 /// Who sends a method.
@@ -813,6 +821,19 @@ pub struct ShellSeamlessParams {
     /// whole display when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work_area: Option<[i32; 4]>,
+}
+
+/// `notifications.shown` params: one toast, its texts cut to [`crate::limits::NOTIFICATION_MAX_TEXT`] characters.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GuestNotification {
+    /// The app that sent it, by its AppUserModelID (an `apps.list` id).
+    pub app: String,
+    /// Its first line.
+    pub title: String,
+    /// The lines after it, joined by line breaks.
+    #[serde(default)]
+    pub body: String,
 }
 
 /// `input.text` params: at most [`crate::limits::INPUT_TEXT_MAX`] characters.

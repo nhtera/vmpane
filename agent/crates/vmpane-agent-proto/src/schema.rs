@@ -109,6 +109,12 @@ pub fn protocol_document() -> Value {
         request::<Empty, InputIdleResult>(&mut g, method::INPUT_IDLE, Some(cap::INPUT_IDLE)),
         request::<Empty, WindowsList>(&mut g, method::WINDOWS_LIST, Some(cap::WINDOWS)),
         notification::<WindowsChanged>(&mut g, method::WINDOWS_CHANGED),
+        request::<Empty, Empty>(
+            &mut g,
+            method::NOTIFICATIONS_WATCH,
+            Some(cap::NOTIFICATIONS),
+        ),
+        notification::<GuestNotification>(&mut g, method::NOTIFICATIONS_SHOWN),
         request::<WindowIdParams, Empty>(&mut g, method::WINDOW_ACTIVATE, Some(cap::WINDOWS)),
         request::<WindowIdParams, Empty>(&mut g, method::WINDOW_CLOSE, Some(cap::WINDOWS)),
         request::<WindowIdParams, Empty>(&mut g, method::WINDOW_MINIMIZE, Some(cap::WINDOWS)),
