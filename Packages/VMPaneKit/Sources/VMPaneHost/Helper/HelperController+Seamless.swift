@@ -172,11 +172,17 @@ extension HelperController {
 
     /// The notification area's icons (`tray.list`), none without the cap; at most 64.
     public func seamlessTrayItems() async -> [AgentTrayItem] {
-        guard let connection = await agentHub.connection, await agentHub.status.peer?.hello.caps?.contains(AgentCap.tray) == true,
-            let call = try? await connection.call(AgentMethod.trayList, [:], timeout: .seconds(10)),
-            let list = try? RPCParams.decode(AgentTrayList.self, from: call.result).get()
+        guard let connection = await agentHub.connection, await agentHub.status.peer?.hello.caps?.contains(AgentCap.tray) == true
         else { return [] }
-        return Array(list.items.prefix(64))
+        do {
+            let call = try await connection.call(AgentMethod.trayList, [:], timeout: .seconds(10))
+            let list = try RPCParams.decode(AgentTrayList.self, from: call.result).get()
+            Self.log.notice("tray.list: \(list.items.count) icons")
+            return Array(list.items.prefix(64))
+        } catch {
+            Self.log.notice("tray.list failed: \(String(describing: error), privacy: .public)")
+            return []
+        }
     }
 
     /// Whether the agent can show the notification area (`AgentCap.tray`).

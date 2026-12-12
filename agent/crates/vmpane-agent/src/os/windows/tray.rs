@@ -23,7 +23,7 @@ const NOTIFY_ICONS: &str = r"Control Panel\NotifyIconSettings";
 pub fn list() -> io::Result<TrayList> {
     super::wintrack::with_taskbar(|| {
         with_com(|| {
-            let icons: Vec<Icon> = found()?.into_iter().map(|(icon, _)| icon).collect();
+            let icons: Vec<Icon> = settled()?.into_iter().map(|(icon, _)| icon).collect();
             Ok(items(&icons, picture))
         })
     })
@@ -32,7 +32,7 @@ pub fn list() -> io::Result<TrayList> {
 pub fn click(params: &TrayClickParams) -> io::Result<()> {
     super::wintrack::with_taskbar(|| {
         with_com(|| {
-            let found = found()?;
+            let found = settled()?;
             let icons: Vec<Icon> = found.iter().map(|(icon, _)| icon.clone()).collect();
             let index = chosen(&icons, params).ok_or_else(|| {
                 io::Error::new(
@@ -68,6 +68,19 @@ fn with_com<T>(body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
         CoUninitialize();
         result
     }
+}
+
+/// The icons once the taskbar has laid them out: an icon just promoted out of "Show hidden icons", or a taskbar just
+/// shown, can take a few seconds to have any.
+fn settled() -> io::Result<Vec<(Icon, IUIAutomationElement)>> {
+    for _ in 0..5 {
+        let icons = found()?;
+        if !icons.is_empty() {
+            return Ok(icons);
+        }
+        std::thread::sleep(Duration::from_millis(700));
+    }
+    found()
 }
 
 /// The icons, left to right, with their elements.

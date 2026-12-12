@@ -11,6 +11,9 @@ final class SeamlessTray: NSObject, NSMenuDelegate {
     private let item: NSStatusItem
     private let menu = NSMenu()
     private var loading: Task<Void, Never>?
+    /// The icons last read and when: a menu opened again soon after shows them without reading again (each read
+    /// shows the taskbar in the guest for a moment).
+    private var last: (items: [AgentTrayItem], at: ContinuousClock.Instant)?
 
     init(controller: HelperController, vmName: String) {
         self.controller = controller
@@ -29,15 +32,18 @@ final class SeamlessTray: NSObject, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        if let last, ContinuousClock.now - last.at < .seconds(5) { return fill(last.items) }
+        guard loading == nil else { return }  // a read is under way: it fills the menu
         menu.removeAllItems()
         let wait = NSMenuItem(title: "Reading Windows' notification area…", action: nil, keyEquivalent: "")
         wait.isEnabled = false
         menu.addItem(wait)
-        loading?.cancel()
         loading = Task { [weak self, controller] in
             let items = await controller.seamlessTrayItems()
-            guard !Task.isCancelled else { return }
-            self?.fill(items)
+            guard let self else { return }
+            self.loading = nil
+            self.last = (items, .now)
+            self.fill(items)
         }
     }
 
