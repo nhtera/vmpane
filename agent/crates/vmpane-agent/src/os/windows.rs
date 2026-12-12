@@ -15,6 +15,7 @@ pub mod apps;
 pub mod clipboard;
 mod drag;
 mod net;
+pub mod notify;
 pub mod serial;
 pub mod service;
 pub mod session;

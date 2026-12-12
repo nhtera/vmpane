@@ -90,7 +90,7 @@ public enum SettingsPatch {
         switch top {
         case "schemaVersion", "id", "os", "backend", "platform", "disks", "install": return .immutable
         // The helper reads seamless mode and its idle limit when it starts the VM.
-        case "ui": return ["mode", "idleSuspendMinutes"].contains(leaf ?? "") ? .nextBoot : .host
+        case "ui": return ["mode", "idleSuspendMinutes", "windowsNotifications"].contains(leaf ?? "") ? .nextBoot : .host
         case "name", "portForwards", "mcp": return .host
         case "shares": return .live
         case "display": return ["widthPx", "heightPx", "autoResize"].contains(leaf ?? "") ? .live : .nextBoot

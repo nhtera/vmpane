@@ -24,6 +24,7 @@ mod freeze;
 mod input;
 mod log;
 mod netinfo;
+mod notify;
 mod os;
 mod ports;
 mod power;

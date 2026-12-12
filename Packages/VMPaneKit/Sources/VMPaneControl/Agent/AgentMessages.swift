@@ -40,7 +40,9 @@ public enum AgentMethod {
     public static let inputIdle = "input.idle"
 
     /// Methods the guest may send. Anything else from the guest is a protocol violation.
-    public static let fromGuest: Set<String> = [hello, agentHeartbeat, execExited, clipboardChanged, windowsChanged]
+    public static let fromGuest: Set<String> = [
+        hello, agentHeartbeat, execExited, clipboardChanged, windowsChanged, notificationsShown,
+    ]
 }
 
 public enum AgentCap {

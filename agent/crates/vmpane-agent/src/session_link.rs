@@ -437,7 +437,8 @@ async fn read_loop<R: AsyncRead + Unpin>(
                 }
                 Message::Notification(n)
                     if n.method == method::CLIPBOARD_CHANGED
-                        || n.method == method::WINDOWS_CHANGED =>
+                        || n.method == method::WINDOWS_CHANGED
+                        || n.method == method::NOTIFICATIONS_SHOWN =>
                 {
                     if let Some(host) = hub.host() {
                         let _ = host.message(n).await;

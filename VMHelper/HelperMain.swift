@@ -38,6 +38,8 @@ final class HelperDelegate: NSObject, NSApplicationDelegate {
     /// Seamless mode: the Mac area the guest display covers (every display, or the main one), and the main display.
     @MainActor var seamlessSpan: SeamlessGeometry.Span?
     @MainActor var seamlessMainScreen: CGRect = .zero
+    /// Seamless mode: Windows' toasts in Notification Center.
+    @MainActor var seamlessNotifier: SeamlessNotifier?
 
     static func main() {
         let arguments = HelperArguments(CommandLine.arguments)

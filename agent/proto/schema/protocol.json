@@ -681,6 +681,29 @@
       ],
       "type": "object"
     },
+    "GuestNotification": {
+      "description": "`notifications.shown` params: one toast, its texts cut to [`crate::limits::NOTIFICATION_MAX_TEXT`] characters.",
+      "properties": {
+        "app": {
+          "description": "The app that sent it, by its AppUserModelID (an `apps.list` id).",
+          "type": "string"
+        },
+        "body": {
+          "default": "",
+          "description": "The lines after it, joined by line breaks.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Its first line.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "title"
+      ],
+      "type": "object"
+    },
     "GuestWindow": {
       "description": "One top-level window of the signed-in user's desktop. Every string comes from the guest: untrusted.",
       "properties": {
@@ -1773,6 +1796,24 @@
       },
       "result": {
         "$ref": "#/$defs/NetAddrs"
+      }
+    },
+    "notifications.shown": {
+      "direction": "guestToHost",
+      "kind": "notification",
+      "params": {
+        "$ref": "#/$defs/GuestNotification"
+      }
+    },
+    "notifications.watch": {
+      "cap": "notifications",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
       }
     },
     "ports.listening": {

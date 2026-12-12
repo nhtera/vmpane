@@ -136,3 +136,15 @@ private func window(_ id: UInt64, _ rect: [Int32] = [10, 20, 300, 200], state: A
     #expect(model.apply(AgentWindowsChanged(seq: 3, foreground: 1, secureDesktop: false)) == .applied)
     #expect(!model.secureDesktop)
 }
+
+/// A Windows toast as the Mac shows it: the guest's texts cleaned and capped, the app named when it has no Mac app.
+@Test func aGuestNotificationIsCleanedAndNamed() throws {
+    let json = #"{"app":"Microsoft.WindowsCalculator_8wekyb3d8bbwe!App","title":"Done\u0007","body":"line one\nline\u0001 two"}"#
+    let shown = try JSONDecoder().decode(AgentGuestNotification.self, from: Data(json.utf8))
+    #expect(shown.title == "Done")
+    #expect(shown.body == "line one\nline two")
+    #expect(AppStubWriter.displayName(ofAppID: shown.app) == "Microsoft.WindowsCalculator")
+    #expect(
+        AppStubWriter.displayName(ofAppID: #"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"#) == "powershell"
+    )
+}

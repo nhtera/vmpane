@@ -42,6 +42,9 @@ public actor HelperController {
     var clipboardBridge: ClipboardBridge?
     /// Seamless mode: agent connections and `windows.changed`, for `runSeamless` (one consumer).
     let seamlessEvents = AsyncStream.makeStream(of: SeamlessEvent.self, bufferingPolicy: .bufferingNewest(256))
+    /// Seamless mode: the toasts Windows shows (`notifications.shown`), for the Mac's Notification Center.
+    let guestNotices = AsyncStream.makeStream(of: AgentGuestNotification.self, bufferingPolicy: .bufferingNewest(16))
+    public nonisolated var notices: AsyncStream<AgentGuestNotification> { guestNotices.stream }
     /// Seamless mode's last picture of the guest's windows (empty outside it): an app opened again comes forward.
     var seamlessWindows = SeamlessModel()
     /// The budget of the drag out of the guest's window under way (`dragOutProbe` starts one).

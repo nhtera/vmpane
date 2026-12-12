@@ -18,6 +18,8 @@ the Dock, and suspends itself when no app is open.
   Windows Desktop shows the rest. The VM suspends after 15 minutes with no app open, giving back its free memory
   first. See [Windows apps on your Mac](docs/seamless.md).
 - `vmpane apps list|launch|open` and the read-only MCP tool `vm_apps`.
+- In seamless mode Windows' notifications appear in the Mac's Notification Center (Settings › Display, on by default);
+  clicking one brings its app forward.
 
 ## [1.0.0-beta.13]
 Omarchy, Arch Linux with the Hyprland desktop, joins the new-VM sheet: VMPane installs it for you from its own ISO

@@ -18,7 +18,11 @@ public struct UIConfig: ExtensibleFields {
     /// Seamless mode: programs (`mstsc.exe`) whose windows take ⌘ as the Windows key and every ⌘-shortcut as it
     /// comes, instead of Mac shortcuts; absent: none.
     public var pcKeysApps: [String]?
+    /// Seamless mode: Windows' notifications in the Mac's Notification Center; absent: on.
+    public var windowsNotifications: Bool?
 
-    enum CodingKeys: String, CodingKey, CaseIterable { case closeAction, icon, mode, idleSuspendMinutes, pcKeysApps }
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case closeAction, icon, mode, idleSuspendMinutes, pcKeysApps, windowsNotifications
+    }
     public static let knownKeys = Set(CodingKeys.allCases.map(\.rawValue))
 }
