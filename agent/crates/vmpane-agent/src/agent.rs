@@ -80,6 +80,9 @@ impl Agent {
                 if crate::notify::SUPPORTED {
                     caps.push(cap::NOTIFICATIONS);
                 }
+                if crate::tray::SUPPORTED {
+                    caps.push(cap::TRAY);
+                }
                 caps
             }
             Role::Daemon => {
@@ -108,6 +111,9 @@ impl Agent {
                 }
                 if crate::notify::SUPPORTED {
                     caps.push(cap::NOTIFICATIONS);
+                }
+                if crate::tray::SUPPORTED {
+                    caps.push(cap::TRAY);
                 }
                 caps
             }

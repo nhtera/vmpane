@@ -1226,6 +1226,78 @@
       ],
       "type": "object"
     },
+    "TrayButton": {
+      "enum": [
+        "left",
+        "right"
+      ],
+      "type": "string"
+    },
+    "TrayClickParams": {
+      "description": "`tray.click` params: the icon at `index` when it is still named `name`, else the first named `name`.",
+      "properties": {
+        "button": {
+          "$ref": "#/$defs/TrayButton",
+          "default": "left",
+          "description": "`left` (the default) or `right`."
+        },
+        "index": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "name"
+      ],
+      "type": "object"
+    },
+    "TrayItem": {
+      "description": "A notification-area icon (`tray.list`).",
+      "properties": {
+        "index": {
+          "description": "Its place among the icons, left to right (for `tray.click`, with the name).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "description": "Its tooltip, cut to [`crate::limits::WINDOW_MAX_TITLE`] characters.",
+          "type": "string"
+        },
+        "png": {
+          "description": "What it shows, as a PNG, base64 (the taskbar's background made transparent).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "index",
+        "name"
+      ],
+      "type": "object"
+    },
+    "TrayList": {
+      "description": "`tray.list` result: at most [`crate::limits::MAX_TRAY_ITEMS`] icons.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/TrayItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
     "WindowArea": {
       "description": "What a window part is, as the window itself says (`WM_NCHITTEST`).",
       "oneOf": [
@@ -1899,6 +1971,28 @@
       "kind": "notification",
       "params": {
         "$ref": "#/$defs/TransportAck"
+      }
+    },
+    "tray.click": {
+      "cap": "tray",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/TrayClickParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "tray.list": {
+      "cap": "tray",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/TrayList"
       }
     },
     "window.activate": {

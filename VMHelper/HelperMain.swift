@@ -40,6 +40,8 @@ final class HelperDelegate: NSObject, NSApplicationDelegate {
     @MainActor var seamlessMainScreen: CGRect = .zero
     /// Seamless mode: Windows' toasts in Notification Center.
     @MainActor var seamlessNotifier: SeamlessNotifier?
+    /// Seamless mode: Windows' notification area in the menu bar.
+    @MainActor var seamlessTray: SeamlessTray?
 
     static func main() {
         let arguments = HelperArguments(CommandLine.arguments)

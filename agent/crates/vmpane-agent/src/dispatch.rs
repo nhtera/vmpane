@@ -9,7 +9,7 @@ use vmpane_agent_proto::jsonrpc::{ErrorObject, Request};
 use vmpane_agent_proto::methods::{
     AppIconParams, AppLaunchParams, ClipboardContents, DisplaySetParams, Empty, FilePushParams,
     InputTextParams, PathParams, ScreenElementsParams, SessionStateResult, ShellSeamlessParams,
-    WindowHitTestParams, WindowIdParams, WindowMoveParams, cap, method,
+    TrayClickParams, WindowHitTestParams, WindowIdParams, WindowMoveParams, cap, method,
 };
 
 use crate::agent::Role;
@@ -46,6 +46,7 @@ fn required_cap(name: &str) -> Option<&'static str> {
         method::INPUT_TEXT => cap::INPUT_TEXT,
         method::APPS_LIST | method::APPS_ICON | method::APPS_LAUNCH => cap::APPS,
         method::NOTIFICATIONS_WATCH => cap::NOTIFICATIONS,
+        method::TRAY_LIST | method::TRAY_CLICK => cap::TRAY,
         _ => return None,
     })
 }
@@ -180,6 +181,8 @@ pub async fn handle(
         | method::APPS_ICON
         | method::APPS_LAUNCH
         | method::NOTIFICATIONS_WATCH
+        | method::TRAY_LIST
+        | method::TRAY_CLICK
         | method::DISPLAY_SET => {
             // The desktop's windows and display are the signed-in user's: served by their session helper, which
             // sends `windows.changed` on through us once it was asked for the list.
@@ -188,9 +191,10 @@ pub async fn handle(
             })?;
             // Checked here, relayed re-encoded: the helper is never handed what the host sent as it came.
             let params = match name {
-                method::WINDOWS_LIST | method::APPS_LIST | method::NOTIFICATIONS_WATCH => {
-                    relay_params(&request.decode_params::<Empty>()?)
-                }
+                method::WINDOWS_LIST
+                | method::APPS_LIST
+                | method::NOTIFICATIONS_WATCH
+                | method::TRAY_LIST => relay_params(&request.decode_params::<Empty>()?),
                 method::DISPLAY_SET => relay_params(&request.decode_params::<DisplaySetParams>()?),
                 method::SHELL_SEAMLESS => {
                     relay_params(&request.decode_params::<ShellSeamlessParams>()?)
@@ -201,6 +205,7 @@ pub async fn handle(
                 }
                 method::WINDOW_MOVE => relay_params(&request.decode_params::<WindowMoveParams>()?),
                 method::APPS_ICON => relay_params(&request.decode_params::<AppIconParams>()?),
+                method::TRAY_CLICK => relay_params(&request.decode_params::<TrayClickParams>()?),
                 method::APPS_LAUNCH => relay_params(&request.decode_params::<AppLaunchParams>()?),
                 method::WINDOW_ACTIVATE
                 | method::WINDOW_CLOSE
@@ -281,6 +286,10 @@ async fn handle_in_session(
         }
         method::APPS_LIST if crate::apps::SUPPORTED => crate::apps::list().await,
         method::NOTIFICATIONS_WATCH if crate::notify::SUPPORTED => crate::notify::watch(conn).await,
+        method::TRAY_LIST if crate::tray::SUPPORTED => crate::tray::list().await,
+        method::TRAY_CLICK if crate::tray::SUPPORTED => {
+            crate::tray::click(request.decode_params()?).await
+        }
         method::APPS_ICON if crate::apps::SUPPORTED => {
             crate::apps::icon(request.decode_params()?).await
         }

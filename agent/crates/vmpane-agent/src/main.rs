@@ -32,6 +32,7 @@ mod screen;
 mod session_link;
 mod timesync;
 mod transport;
+mod tray;
 mod wintrack;
 
 use std::future::Future;

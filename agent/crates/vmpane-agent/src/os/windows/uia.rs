@@ -85,19 +85,7 @@ unsafe fn read(max: usize) -> windows::core::Result<ScreenElements> {
     // SAFETY (whole body): plain COM calls on interfaces this function owns.
     unsafe {
         let mut found = ScreenElements::default();
-        // The Windows 8 object takes timeouts; the older one is the fallback.
-        let automation: IUIAutomation = match CoCreateInstance::<_, IUIAutomation2>(
-            &CUIAutomation8,
-            None,
-            CLSCTX_INPROC_SERVER,
-        ) {
-            Ok(timed) => {
-                let _ = timed.SetConnectionTimeout(CONNECTION_TIMEOUT_MS);
-                let _ = timed.SetTransactionTimeout(TRANSACTION_TIMEOUT_MS);
-                timed.cast()?
-            }
-            Err(_) => CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?,
-        };
+        let automation = automation()?;
         let cache = automation.CreateCacheRequest()?;
         for property in PROPERTIES {
             cache.AddProperty(property)?;
@@ -161,6 +149,24 @@ unsafe fn read(max: usize) -> windows::core::Result<ScreenElements> {
             ));
         }
         Ok(found)
+    }
+}
+
+/// UI Automation, with timeouts when Windows has them (the Windows 8 object; the older one is the fallback).
+///
+/// # Safety
+/// COM must be initialized on this thread.
+pub(super) unsafe fn automation() -> windows::core::Result<IUIAutomation> {
+    // SAFETY: plain COM calls on interfaces this function owns.
+    unsafe {
+        match CoCreateInstance::<_, IUIAutomation2>(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) {
+            Ok(timed) => {
+                let _ = timed.SetConnectionTimeout(CONNECTION_TIMEOUT_MS);
+                let _ = timed.SetTransactionTimeout(TRANSACTION_TIMEOUT_MS);
+                timed.cast()
+            }
+            Err(_) => CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER),
+        }
     }
 }
 

@@ -85,6 +85,11 @@ pub mod method {
     /// Starts `notifications.shown` on this connection (and no other): the notifications Windows shows from now on
     /// ([`cap::NOTIFICATIONS`]).
     pub const NOTIFICATIONS_WATCH: &str = "notifications.watch";
+    /// The notification area's app icons (the system tray), with a picture of each ([`cap::TRAY`]).
+    pub const TRAY_LIST: &str = "tray.list";
+    /// Clicks a notification-area icon, as the person would there: left (its window or menu) or right (its
+    /// menu) ([`cap::TRAY`]).
+    pub const TRAY_CLICK: &str = "tray.click";
     /// guest → host notification: a notification Windows showed (a toast), at most
     /// [`crate::limits::MAX_NOTIFICATIONS_PER_MINUTE`] a minute, only to a host that asked.
     pub const NOTIFICATIONS_SHOWN: &str = "notifications.shown";
@@ -136,6 +141,8 @@ pub mod cap {
     pub const APPS: &str = "apps";
     /// `notifications.watch`, `notifications.shown` (Windows guests): the signed-in user's toasts.
     pub const NOTIFICATIONS: &str = "notifications";
+    /// `tray.list`, `tray.click` (Windows guests): the notification area's icons.
+    pub const TRAY: &str = "tray";
 }
 
 /// Who sends a method.
@@ -821,6 +828,45 @@ pub struct ShellSeamlessParams {
     /// whole display when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work_area: Option<[i32; 4]>,
+}
+
+/// A notification-area icon (`tray.list`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayItem {
+    /// Its place among the icons, left to right (for `tray.click`, with the name).
+    pub index: u32,
+    /// Its tooltip, cut to [`crate::limits::WINDOW_MAX_TITLE`] characters.
+    pub name: String,
+    /// What it shows, as a PNG, base64 (the taskbar's background made transparent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub png: Option<String>,
+}
+
+/// `tray.list` result: at most [`crate::limits::MAX_TRAY_ITEMS`] icons.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayList {
+    pub items: Vec<TrayItem>,
+}
+
+/// `tray.click` params: the icon at `index` when it is still named `name`, else the first named `name`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayClickParams {
+    pub index: u32,
+    pub name: String,
+    /// `left` (the default) or `right`.
+    #[serde(default)]
+    pub button: TrayButton,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum TrayButton {
+    #[default]
+    Left,
+    Right,
 }
 
 /// `notifications.shown` params: one toast, its texts cut to [`crate::limits::NOTIFICATION_MAX_TEXT`] characters.

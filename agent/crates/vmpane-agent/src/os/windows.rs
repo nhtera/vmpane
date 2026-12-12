@@ -19,6 +19,7 @@ pub mod notify;
 pub mod serial;
 pub mod service;
 pub mod session;
+pub mod tray;
 mod uia;
 pub mod wintrack;
 pub use drag::drag_probe;
