@@ -24,6 +24,11 @@ the Dock, and suspends itself when no app is open.
   its drive C is nearly full.
 - In seamless mode Windows' notifications appear in the Mac's Notification Center (Settings › Display, on by default);
   clicking one brings its app forward.
+- In seamless mode the word a Mac input method is composing (Vietnamese Telex, Pinyin, Japanese) shows in the Windows
+  app as it forms, not only once it is committed.
+- In seamless mode a Windows app's window never shows a piece of the window above it in Windows: where Windows has
+  one window over another, the lower one's Mac window keeps its own last picture of the covered part (a window just
+  brought forward, a window on another Space).
 
 ## [1.0.0-beta.13]
 Omarchy, Arch Linux with the Hyprland desktop, joins the new-VM sheet: VMPane installs it for you from its own ISO

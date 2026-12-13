@@ -18,6 +18,9 @@ public final class SeamlessCrops {
         var shown: SeamlessWindow
         /// Moved to another Mac display: how far (Mac points) from where the guest has it (`SeamlessGeometry.placement`).
         var offset: CGPoint?
+        /// The parts of it (guest pixels) other guest windows are on top of in the guest: its Mac window keeps showing
+        /// what it showed there last (`hold`).
+        var covers: [CGRect] = []
     }
 
     private unowned let owner: SpiceDisplay
@@ -25,6 +28,8 @@ public final class SeamlessCrops {
     /// Top to bottom, as last shown.
     var order: [UInt64] = []
     var foreground: UInt64?
+    /// Covers a window gets once the guest has drawn what they no longer hide (`hold`).
+    var pendingCovers: [UInt64: [CGRect]] = [:]
     var geometry: SeamlessGeometry?
     var display: CSDisplay?
     var observers: [NSObjectProtocol] = []
@@ -145,6 +150,62 @@ public final class SeamlessCrops {
         self.foreground = foreground
         stack(newOrder, added: added, raised: raised)
         order = newOrder
+        hold(windows)
+    }
+
+    /// Where guest windows overlap, the lower one's Mac window keeps showing its own last picture of the part the upper
+    /// one covers in the guest, never the upper one's pixels: a window raised on the Mac (a click) is on top here
+    /// before it is in the guest, and a window on another Space can lie under the ones shown in the guest. Uncovered
+    /// parts show the guest again a moment after the guest says so, once it drew them.
+    private func hold(_ windows: [SeamlessWindow]) {
+        var above: [CGRect] = []
+        for window in windows where !window.minimized {
+            defer { if let part = geometry?.visiblePart(of: window.rect) { above.append(part) } }
+            guard let crop = crops[window.id] else { continue }
+            let covers = above.filter { $0.intersects(window.rect) }
+            let wanted = pendingCovers[window.id] ?? crop.covers
+            guard covers != wanted else { continue }
+            let before = SeamlessGeometry.uncovered(window.rect, by: crop.covers)
+            let revealed = SeamlessGeometry.uncovered(window.rect, by: covers).contains {
+                !SeamlessGeometry.uncovered($0, by: before).isEmpty
+            }
+            guard revealed else {
+                pendingCovers[window.id] = nil
+                cover(window.id, with: covers)
+                continue
+            }
+            let waiting = pendingCovers[window.id] != nil
+            pendingCovers[window.id] = covers
+            guard !waiting else { continue }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealDelay) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, let covers = self.pendingCovers.removeValue(forKey: window.id) else { return }
+                    self.cover(window.id, with: covers)
+                }
+            }
+        }
+    }
+
+    /// How long a part a guest window no longer covers keeps its last picture: the guest's pixels of a raised window
+    /// come a frame or two after its new order.
+    static let revealDelay: TimeInterval = 0.15
+
+    private func cover(_ id: UInt64, with covers: [CGRect]) {
+        guard var crop = crops[id] else { return }
+        crop.covers = covers
+        crops[id] = crop
+        keep(crop)
+    }
+
+    /// Tells the renderer which parts of the window to draw: those no other guest window covers.
+    func keep(_ crop: Crop) {
+        guard let geometry else { return }
+        let rect = crop.shown.rect
+        let backing = crop.window.backingScaleFactor
+        let shown = SeamlessGeometry.uncovered(geometry.visiblePart(of: rect) ?? rect, by: crop.covers)
+        crop.renderer.drawRects = shown.map {
+            NSValue(rect: geometry.drawableRect(of: $0, showing: rect, backing: backing))
+        }
     }
 
     /// Closes every window.
@@ -169,6 +230,9 @@ public final class SeamlessCrops {
         // Drawn when the picture changes (patch 0007), not on every display refresh: a crop at rest costs nothing.
         view.enableSetNeedsDisplay = true
         view.isPaused = true
+        // The renderer keeps the last picture of the parts another guest window covers (`hold`), and copies it to the
+        // drawable.
+        view.framebufferOnly = false
         view.input = input
         view.hostCursor = cursor
         view.guestPointMapper = { [weak self, weak view] point in
@@ -210,6 +274,7 @@ public final class SeamlessCrops {
         let backing = crop.window.backingScaleFactor
         crop.renderer.viewportScale = geometry.viewportScale(backing: backing)
         crop.renderer.viewportOrigin = geometry.viewportOrigin(for: rect, backing: backing)
+        keep(crop)
     }
 
     /// Stacks the windows as the guest does: each below the one above it in the guest; new and raised ones come to the
@@ -239,6 +304,7 @@ public final class SeamlessCrops {
         for child in crop.window.childWindows ?? [] { crop.window.removeChildWindow(child) }
         crop.window.parent?.removeChildWindow(crop.window)
         display?.removeRenderer(crop.renderer)
+        pendingCovers[id] = nil
         crop.view.input = nil
         crop.window.orderOut(nil)
         crop.window.contentView = nil

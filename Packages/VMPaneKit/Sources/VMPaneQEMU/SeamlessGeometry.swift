@@ -64,6 +64,33 @@ public struct SeamlessGeometry: Equatable, Sendable {
             y: drawn * (guestSize.height / 2 - rect.minY - rect.height / 2))
     }
 
+    /// Guest rectangle `part` in the drawable pixels (origin top left) of the view showing `rect`.
+    public func drawableRect(of part: CGRect, showing rect: CGRect, backing: CGFloat? = nil) -> CGRect {
+        let drawn = viewportScale(backing: backing)
+        return CGRect(
+            x: (part.minX - rect.minX) * drawn, y: (part.minY - rect.minY) * drawn, width: part.width * drawn,
+            height: part.height * drawn)
+    }
+
+    /// What of `rect` none of `covers` covers, as rectangles that do not overlap (empty when all of it is covered).
+    public static func uncovered(_ rect: CGRect, by covers: [CGRect]) -> [CGRect] {
+        var pieces = rect.isEmpty ? [] : [rect]
+        for cover in covers where !cover.isEmpty {
+            pieces = pieces.flatMap { piece -> [CGRect] in
+                let cut = piece.intersection(cover)
+                guard !cut.isNull, !cut.isEmpty else { return [piece] }
+                // Above and below the cut (full width), then left and right of it (its height).
+                return [
+                    CGRect(x: piece.minX, y: piece.minY, width: piece.width, height: cut.minY - piece.minY),
+                    CGRect(x: piece.minX, y: cut.maxY, width: piece.width, height: piece.maxY - cut.maxY),
+                    CGRect(x: piece.minX, y: cut.minY, width: cut.minX - piece.minX, height: cut.height),
+                    CGRect(x: cut.maxX, y: cut.minY, width: piece.maxX - cut.maxX, height: cut.height),
+                ].filter { $0.width > 0 && $0.height > 0 }
+            }
+        }
+        return pieces
+    }
+
     /// The guest pixel under `point`, a point in the view (y up) of the window showing `rect`.
     public func guestPoint(_ point: CGPoint, inViewOfHeight height: CGFloat, showing rect: CGRect) -> CGPoint {
         let scale = pointsPerPixel
