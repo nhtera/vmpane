@@ -122,6 +122,9 @@ scenario_run() {
     it_agent_exec 'taskkill /IM CalculatorApp.exe /F & taskkill /IM msedge.exe /F' >/dev/null 2>&1
     it_agent_exec --user 'powershell -NoProfile -Command "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }"' >/dev/null 2>&1
 
+    # Notepad in front again (the apps above closed).
+    it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$NOTEPAD" '{id: $id}')" >/dev/null || it_fail "bringing Notepad forward failed" || return 1
+
     # The Windows app in front names a menu of the helper's menu bar (read through Accessibility, nothing pressed).
     it_wait_for 10 bash -c "osascript -e 'tell application \"System Events\" to get name of menu bar items of menu bar 1 of (first process whose unix id is $pid)' | grep -q Notepad" ||
         it_fail "no Notepad menu in the helper's menu bar: $(osascript -e "tell application \"System Events\" to get name of menu bar items of menu bar 1 of (first process whose unix id is $pid)" 2>&1)" || return 1
