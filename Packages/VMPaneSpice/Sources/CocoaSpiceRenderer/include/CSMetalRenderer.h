@@ -41,6 +41,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// @param downscaler Downscaler to use
 - (void)changeUpscaler:(MTLSamplerMinMagFilter)upscaler downscaler:(MTLSamplerMinMagFilter)downscaler;
 
+/// VMPane: the parts of the view (drawable pixels, origin top left, CGRects in NSValues) a draw updates; the rest keeps
+/// what it showed (the last frame stays in a texture of the renderer's, copied to each drawable, so the view's
+/// `framebufferOnly` must be NO). nil: the whole view, straight to the drawable, as before. Main thread only.
+@property (nonatomic, nullable, copy) NSArray<NSValue *> *drawRects;
+
 @end
 
 NS_ASSUME_NONNULL_END

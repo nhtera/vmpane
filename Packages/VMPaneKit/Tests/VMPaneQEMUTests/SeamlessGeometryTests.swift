@@ -89,3 +89,32 @@ import Testing
     #expect(big.area == fiveK)
     #expect(SeamlessGeometry.span(screens: [], backingScale: 2) == nil)
 }
+
+@Test func theUncoveredPartLeavesOutEveryCover() {
+    let rect = CGRect(x: 0, y: 0, width: 100, height: 100)
+    // Nothing on top: all of it; all of it under one window: none.
+    #expect(SeamlessGeometry.uncovered(rect, by: []) == [rect])
+    #expect(SeamlessGeometry.uncovered(rect, by: [CGRect(x: -10, y: -10, width: 200, height: 200)]).isEmpty)
+    // A cover in the middle and one over the right edge: the pieces add up to what is left, and none overlap.
+    let covers = [CGRect(x: 40, y: 40, width: 20, height: 20), CGRect(x: 90, y: -5, width: 30, height: 50)]
+    let pieces = SeamlessGeometry.uncovered(rect, by: covers)
+    let area: CGFloat = pieces.reduce(0) { $0 + $1.width * $1.height }
+    let expected: CGFloat = 10_000 - 400 - 450
+    #expect(area == expected)
+    for (index, piece) in pieces.enumerated() {
+        #expect(rect.contains(piece))
+        #expect(covers.allSatisfy { !$0.intersects(piece) })
+        #expect(pieces[(index + 1)...].allSatisfy { !$0.intersects(piece) })
+    }
+}
+
+@Test func aGuestPartMapsToTheDrawablePixelsOfItsView() {
+    let geometry = SeamlessGeometry(
+        guestSize: CGSize(width: 2000, height: 1000), screen: CGRect(x: 0, y: 0, width: 1000, height: 500), backingScale: 2)
+    let rect = CGRect(x: 300, y: 100, width: 400, height: 200)
+    #expect(geometry.drawableRect(of: rect, showing: rect) == CGRect(x: 0, y: 0, width: 400, height: 200))
+    let part = CGRect(x: 350, y: 150, width: 10, height: 20)
+    #expect(geometry.drawableRect(of: part, showing: rect) == CGRect(x: 50, y: 50, width: 10, height: 20))
+    // On a 1x display the view has half the pixels.
+    #expect(geometry.drawableRect(of: part, showing: rect, backing: 1) == CGRect(x: 25, y: 25, width: 5, height: 10))
+}

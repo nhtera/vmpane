@@ -48,8 +48,9 @@ Turning seamless mode off takes effect when the VM next starts, with its desktop
 - The Dock and ⌘-Tab icon of the VM shows the Windows app in front, and a menu named after it (Close Window,
   Minimize, Quit) follows the VM's menu in the menu bar. The VM's Dock menu lists every Windows window, minimized ones
   too.
-- **Typing with a Mac input method** (Vietnamese Telex, Pinyin, Japanese): each word goes to Windows once you commit
-  it; the word being composed is not shown in the Windows app before that.
+- **Typing with a Mac input method** (Vietnamese Telex, Pinyin, Japanese): the word you are composing shows in the
+  Windows app as it forms, and changes there as the input method changes it. The input method's candidate list shows
+  at the window's lower left.
 - The clipboard is shared while a Windows window is in front, as it is while the VM window is.
 
 ## When Windows needs a restart or disk space
@@ -89,7 +90,9 @@ the main display only; a window dragged to another display then stays there on t
 one display.
 
 Windows apps' windows can be on different Spaces like any Mac window. When you switch Spaces, windows that are not
-on the new Space go below the others in Windows, so they do not show through the ones you see.
+on the new Space go below the others in Windows, so they do not show through the ones you see. Where Windows has one
+window over another, the Mac window of the lower one keeps its own last picture of the covered part, so a window on
+another Space, or one you just brought forward, never shows a piece of the window above it in Windows.
 
 ## Idle suspend
 
@@ -102,4 +105,5 @@ seconds, and a suspended VM uses no CPU or memory on your Mac.
 
 - 3D apps and games that need DirectX acceleration do not run well: Windows' display is a 2D virtio GPU.
 - VoiceOver cannot read Windows apps' windows: they are pictures of Windows' display.
-- While a window is being raised, its Mac window can show the window that covered it in Windows for one frame.
+- A part of a window that another window covers in Windows shows what it showed last until Windows brings the window
+  forward (a click on it does): a clock or a progress bar there stands still until then.
