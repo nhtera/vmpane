@@ -43,6 +43,9 @@ with nothing to click.
   127.0.0.1. The guest tools are offered in the VM's window, as for any ISO install.
 
 ### Fixed
+- Resuming a suspended VM no longer waits for its saved memory file to be deleted (4 to 9 s for a 4 GiB Windows VM on
+  a nearly full disk): the file is moved aside at once and deleted in the background. A Windows app opens from a
+  suspended VM in under 6 s again.
 - The empty library's quick start is centred by layout, not by scrolling: until its window was resized, its buttons and
   texts told accessibility (VoiceOver, UI tests) positions above where they were drawn.
 
