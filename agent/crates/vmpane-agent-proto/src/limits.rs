@@ -57,6 +57,7 @@ pub struct Limits {
     pub max_clipboard_bytes: u64,
     pub max_clipboard_changed_per_second: u32,
     pub max_windows_changed_per_second: u32,
+    pub max_notifications_per_minute: u32,
     pub freeze_default_timeout_ms: u64,
     pub freeze_max_timeout_ms: u64,
 }
@@ -71,6 +72,7 @@ impl Limits {
         max_clipboard_bytes: MAX_CLIPBOARD_BYTES,
         max_clipboard_changed_per_second: MAX_CLIPBOARD_CHANGED_PER_SECOND,
         max_windows_changed_per_second: MAX_WINDOWS_CHANGED_PER_SECOND,
+        max_notifications_per_minute: MAX_NOTIFICATIONS_PER_MINUTE,
         freeze_default_timeout_ms: FREEZE_DEFAULT_TIMEOUT_MS,
         freeze_max_timeout_ms: FREEZE_MAX_TIMEOUT_MS,
     };

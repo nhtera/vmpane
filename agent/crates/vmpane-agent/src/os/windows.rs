@@ -304,7 +304,7 @@ pub fn system_status() -> vmpane_agent_proto::methods::SystemStatus {
     use windows::Win32::System::Registry::{
         HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RegCloseKey, RegOpenKeyExW,
     };
-    use windows::core::{HSTRING, w};
+    use windows::core::HSTRING;
     let exists = |path: &str| {
         let mut key = HKEY::default();
         // SAFETY: the key is opened and, when it was, closed again.
@@ -329,9 +329,12 @@ pub fn system_status() -> vmpane_agent_proto::methods::SystemStatus {
         r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending",
     );
     let (mut free, mut total) = (0u64, 0u64);
-    // SAFETY: the counters are u64s the call writes.
+    // The system drive (`%SystemDrive%`, C: on nearly every install).
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+    let root = HSTRING::from(format!("{drive}\\"));
+    // SAFETY: the root is a NUL-terminated string that outlives the call; the counters are u64s it writes.
     unsafe {
-        let _ = GetDiskFreeSpaceExW(w!("C:\\"), Some(&mut free), Some(&mut total), None);
+        let _ = GetDiskFreeSpaceExW(&root, Some(&mut free), Some(&mut total), None);
     }
     vmpane_agent_proto::methods::SystemStatus {
         reboot_pending,

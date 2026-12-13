@@ -63,6 +63,9 @@ extension AgentConnection {
             if request.method == AgentMethod.windowsChanged && !allowWindowsNotice() {
                 return close(.violation("windows.changed faster than \(AgentLimits.maxWindowsChangedPerSecond)/s"))
             }
+            if request.method == AgentMethod.notificationsShown && !allowToastNotice() {
+                return close(.violation("notifications.shown faster than \(AgentLimits.maxNotificationsPerMinute) a minute"))
+            }
             guard request.method != AgentMethod.agentHeartbeat else { return }
             if case .dropped = notificationContinuation.yield(request) {
                 close(.violation("notifications faster than the host handles them"))
@@ -197,6 +200,13 @@ extension AgentConnection {
         clipboardNotices.removeAll { now - $0 > .seconds(1) }
         clipboardNotices.append(now)
         return clipboardNotices.count <= AgentLimits.maxClipboardChangedPerSecond
+    }
+
+    func allowToastNotice() -> Bool {
+        let now = ContinuousClock.now
+        toastNotices.removeAll { now - $0 > .seconds(60) }
+        toastNotices.append(now)
+        return toastNotices.count <= AgentLimits.maxNotificationsPerMinute
     }
 
     func allowWindowsNotice() -> Bool {

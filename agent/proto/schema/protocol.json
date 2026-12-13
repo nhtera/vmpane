@@ -1637,6 +1637,7 @@
     "maxClipboardChangedPerSecond": 10,
     "maxJsonDepth": 32,
     "maxJsonFrame": 1048576,
+    "maxNotificationsPerMinute": 30,
     "maxOpenStreams": 16,
     "maxString": 65536,
     "maxWindowsChangedPerSecond": 30

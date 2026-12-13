@@ -312,4 +312,10 @@ extension QEMUSession {
         guard let current = running, config.memory.balloon else { return }
         await QEMUBalloon.trim(current.qmp)
     }
+
+    /// The balloon let out again (a suspend after `trimMemory` failed).
+    func releaseMemory() async {
+        guard let current = running, config.memory.balloon else { return }
+        await QEMUBalloon.release(current.qmp, memoryMiB: config.memory.mib)
+    }
 }

@@ -14,8 +14,8 @@ public struct SeamlessAttention: Sendable {
             case .restartForUpdates:
                 return ("Windows needs a restart", "Updates are waiting to finish. Restart Windows from its Start menu when it suits you.")
             case .lowDisk(let free):
-                let gib = Double(free) / Double(1 << 30)
-                return ("Windows is running out of disk space", String(format: "%.1f GB left on drive C.", gib))
+                let gigabytes = Double(free) / 1_000_000_000
+                return ("Windows is running out of disk space", String(format: "%.1f GB left on its system drive.", gigabytes))
             }
         }
     }

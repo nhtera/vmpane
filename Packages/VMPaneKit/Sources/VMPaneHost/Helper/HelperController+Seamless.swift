@@ -87,7 +87,7 @@ extension HelperController {
             }
             needed = await tell(needsYou, locked || seamlessWindows.secureDesktop, was: needed)
             guard connected, !listed else { continue }
-            if let display, shownDisplay == nil { shownDisplay = await seamlessPrepare(display) }
+            if let wanted = seamlessWanted ?? display, shownDisplay == nil { shownDisplay = await seamlessPrepare(wanted) }
             if let list = await seamlessList() {
                 seamlessWindows.reset(list)
                 listed = true
@@ -181,6 +181,7 @@ extension HelperController {
         await backend?.trimMemory()
         if case .failure(let error) = await lifecycle(ControlMethod.vmSuspend.rawValue, nil) {
             Self.log.error("idle suspend failed: \(error.message, privacy: .public)")
+            await backend?.releaseMemory()  // still running: its memory back
         }
     }
 
@@ -291,6 +292,16 @@ extension HelperController {
         }
         Self.log.notice("seamless display \(widthPx)x\(heightPx) on virtio-gpu\(running ? " from the next start" : "", privacy: .public)")
         return running
+    }
+
+    /// The Mac's displays changed: the guest display wanted from now on (also after a resume), set now when an
+    /// agent is connected.
+    public func seamlessWant(_ display: SeamlessDisplay) async {
+        seamlessWanted = display
+        _ = await seamlessPrepareConfig(widthPx: Int(display.widthPx), heightPx: Int(display.heightPx))
+        guard await agentHub.connection != nil else { return }
+        _ = await seamlessSetDisplay(display)
+        await seamlessShell(enabled: true, workArea: display.workArea)
     }
 
     /// Readies the guest desktop (taskbar hidden, the work area, transparency off), or puts it back.

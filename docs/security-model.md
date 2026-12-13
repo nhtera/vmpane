@@ -72,7 +72,7 @@ What it can reach then:
   in the VM window (the Dock icon bounces at most once a minute). Whether Windows is locked comes from the agent's
   root service (`session.state`), which the signed-in user cannot set.
 - Windows' notifications reach Notification Center as text only: the app id, title and body the agent read from the
-  user's notification database, cleaned and capped (512 characters, at most 30 a minute), shown under the name of the
+  user's notification database, cleaned and capped (512 characters; at most 30 a minute, more closes the connection), shown under the name of the
   Mac app VMPane made (or the id's last part), never with the guest's images or actions.
 - The notification area's menu shows what the guest says its icons are: names cleaned and capped, pictures kept
   only as PNG (decoded by AppKit, at most 64 KiB). Choosing one only asks the guest to click that icon.

@@ -185,6 +185,14 @@ mod serve {
         loop {
             tokio::time::sleep(Duration::from_secs(2)).await;
             let Some(conn) = conn.upgrade() else { return };
+            // No baseline yet (the database was busy or missing at the watch): take one now, forward nothing older.
+            if last.is_none() {
+                last = tokio::task::spawn_blocking(crate::os::notify::newest)
+                    .await
+                    .ok()
+                    .flatten();
+                continue;
+            }
             let since = last;
             let Ok(Some((newest, rows))) =
                 tokio::task::spawn_blocking(move || crate::os::notify::since(since)).await

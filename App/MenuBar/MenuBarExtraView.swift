@@ -53,8 +53,8 @@ struct WindowsAppsMenus: View {
             let apps = AppStubWriter(folder: AppStubWriter.folder(home: home, vmName: row.name, vmID: row.id), vmID: row.id).apps()
             if !apps.isEmpty {
                 Menu("\(row.name) Apps") {
-                    if let opening = store.openingApps[row.id] {
-                        Text("Opening \(opening)…")
+                    if let opening = store.openingApps[row.id], !opening.isEmpty {
+                        Text("Opening \(opening.joined(separator: ", "))…")
                         Divider()
                     }
                     ForEach(apps, id: \.id) { app in
