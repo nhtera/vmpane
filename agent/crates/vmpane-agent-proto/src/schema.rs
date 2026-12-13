@@ -106,6 +106,7 @@ pub fn protocol_document() -> Value {
             Some(cap::SESSION_STATE),
         ),
         request::<Empty, DragProbeResult>(&mut g, method::DRAG_PROBE, Some(cap::DRAG)),
+        request::<Empty, SystemStatus>(&mut g, method::SYSTEM_STATUS, Some(cap::SYSTEM_STATUS)),
         request::<Empty, InputIdleResult>(&mut g, method::INPUT_IDLE, Some(cap::INPUT_IDLE)),
         request::<Empty, WindowsList>(&mut g, method::WINDOWS_LIST, Some(cap::WINDOWS)),
         notification::<WindowsChanged>(&mut g, method::WINDOWS_CHANGED),

@@ -296,3 +296,46 @@ pub fn thaw_stale() -> Vec<String> {
 pub fn thaw(_frozen: &[String]) -> Vec<String> {
     Vec::new()
 }
+
+/// `system.status`: a restart that updates wait for (Windows Update's `RebootRequired`, servicing's
+/// `RebootPending`), and the system drive's space.
+pub fn system_status() -> vmpane_agent_proto::methods::SystemStatus {
+    use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    use windows::Win32::System::Registry::{
+        HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RegCloseKey, RegOpenKeyExW,
+    };
+    use windows::core::{HSTRING, w};
+    let exists = |path: &str| {
+        let mut key = HKEY::default();
+        // SAFETY: the key is opened and, when it was, closed again.
+        unsafe {
+            let open = RegOpenKeyExW(
+                HKEY_LOCAL_MACHINE,
+                &HSTRING::from(path),
+                Some(0),
+                KEY_READ,
+                &mut key,
+            )
+            .is_ok();
+            if open {
+                let _ = RegCloseKey(key);
+            }
+            open
+        }
+    };
+    let reboot_pending = exists(
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired",
+    ) || exists(
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending",
+    );
+    let (mut free, mut total) = (0u64, 0u64);
+    // SAFETY: the counters are u64s the call writes.
+    unsafe {
+        let _ = GetDiskFreeSpaceExW(w!("C:\\"), Some(&mut free), Some(&mut total), None);
+    }
+    vmpane_agent_proto::methods::SystemStatus {
+        reboot_pending,
+        disk_free_bytes: free,
+        disk_total_bytes: total,
+    }
+}

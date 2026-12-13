@@ -52,6 +52,12 @@ Turning seamless mode off takes effect when the VM next starts, with its desktop
   it; the word being composed is not shown in the Windows app before that.
 - The clipboard is shared while a Windows window is in front, as it is while the VM window is.
 
+## When Windows needs a restart or disk space
+
+Windows waits for a restart to finish installing updates, and its drive fills up, out of sight in seamless mode. When
+either happens VMPane says so in Notification Center (and again a day later if it still holds); click the notification
+to see the Windows desktop.
+
 ## The notification area
 
 Windows' notification area (its system tray) is in the Mac's menu bar, as a menu of the icons there: choose an icon

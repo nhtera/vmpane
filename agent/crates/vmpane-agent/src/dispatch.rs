@@ -33,6 +33,7 @@ fn required_cap(name: &str) -> Option<&'static str> {
         method::FS_FREEZE | method::FS_THAW => cap::FREEZE,
         method::SCREEN_ELEMENTS => cap::SCREEN,
         method::SESSION_STATE => cap::SESSION_STATE,
+        method::SYSTEM_STATUS => cap::SYSTEM_STATUS,
         method::DRAG_PROBE => cap::DRAG,
         method::INPUT_IDLE => cap::INPUT_IDLE,
         method::WINDOWS_LIST
@@ -241,6 +242,15 @@ pub async fn handle(
                     ErrorObject::new(ErrorCode::InternalError, "reading the session failed")
                 })?;
             Reply::ok(&SessionStateResult { state })
+        }
+        #[cfg(windows)]
+        method::SYSTEM_STATUS => {
+            let status = tokio::task::spawn_blocking(crate::os::system_status)
+                .await
+                .map_err(|_| {
+                    ErrorObject::new(ErrorCode::InternalError, "reading the system failed")
+                })?;
+            Reply::ok(&status)
         }
         method::HELLO => Err(ErrorObject::new(
             ErrorCode::InvalidRequest,

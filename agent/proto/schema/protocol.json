@@ -1200,6 +1200,32 @@
         }
       ]
     },
+    "SystemStatus": {
+      "description": "`system.status` result.",
+      "properties": {
+        "diskFreeBytes": {
+          "description": "The system drive's free and total bytes (for the user, quotas included).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "diskTotalBytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rebootPending": {
+          "description": "Updates wait for a restart (Windows Update or servicing says so).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rebootPending",
+        "diskFreeBytes",
+        "diskTotalBytes"
+      ],
+      "type": "object"
+    },
     "TimeSetParams": {
       "properties": {
         "unixNanos": {
@@ -1952,6 +1978,17 @@
       },
       "result": {
         "$ref": "#/$defs/Empty"
+      }
+    },
+    "system.status": {
+      "cap": "system.status",
+      "direction": "hostToGuest",
+      "kind": "request",
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/SystemStatus"
       }
     },
     "time.set": {

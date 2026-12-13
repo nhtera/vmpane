@@ -51,7 +51,7 @@ extension HelperController {
         var listed = false
         var quietTicks = 0
         var idle = SeamlessIdle(limit: .seconds(60 * (config.ui.fields.idleSuspendMinutes ?? 15)))
-        var appsListed = ContinuousClock.now
+        var chores = SeamlessChores()
         var locked = false
         var needed = false
         let ticker = seamlessTicker()
@@ -82,7 +82,7 @@ extension HelperController {
                 quietTicks += 1
                 if Self.seamlessTick * quietTicks >= Self.seamlessRelist { listed = false }
                 await seamlessIdleCheck(&idle, windows: connected ? seamlessWindows.shown.count : 0)
-                if connected, shownDisplay != nil { appsListed = seamlessRefreshApps(listedAt: appsListed) }
+                if connected, shownDisplay != nil { await seamlessChores(&chores) }
                 if connected { locked = await seamlessLocked() }
             }
             needed = await tell(needsYou, locked || seamlessWindows.secureDesktop, was: needed)
@@ -121,6 +121,35 @@ extension HelperController {
                 continuation.yield(.tick)
             }
         }
+    }
+
+    /// When the apps were last listed and Windows last asked what it needs (the first ask a minute in).
+    struct SeamlessChores {
+        var appsListed = ContinuousClock.now
+        var systemChecked = ContinuousClock.now - HelperController.seamlessSystemCheck + .seconds(60)
+    }
+
+    private func seamlessChores(_ chores: inout SeamlessChores) async {
+        chores.appsListed = seamlessRefreshApps(listedAt: chores.appsListed)
+        chores.systemChecked = await seamlessCheckSystem(checkedAt: chores.systemChecked)
+    }
+
+    /// How often Windows is asked what it needs of the person (`system.status`).
+    static let seamlessSystemCheck: Duration = .seconds(
+        Int64(ProcessInfo.processInfo.environment["VMPANE_SEAMLESS_SYSTEM_CHECK_S"].flatMap(Int64.init) ?? 600))
+
+    /// Every `seamlessSystemCheck`: a restart waiting for updates, a nearly full drive, as notices. Answers when it
+    /// last asked.
+    private func seamlessCheckSystem(checkedAt last: ContinuousClock.Instant) async -> ContinuousClock.Instant {
+        guard ContinuousClock.now - last >= Self.seamlessSystemCheck, let connection = await agentHub.connection,
+            await agentHub.status.peer?.hello.caps?.contains(AgentCap.systemStatus) == true
+        else { return last }
+        if let call = try? await connection.call(AgentMethod.systemStatus, [:], timeout: .seconds(10)),
+            let status = try? RPCParams.decode(AgentSystemStatus.self, from: call.result).get()
+        {
+            for notice in seamlessAttention.observe(status, at: .now) { attentionNotices.continuation.yield(notice) }
+        }
+        return .now
     }
 
     /// Apps installed or removed in the guest get or lose their Mac app: the apps are listed again every

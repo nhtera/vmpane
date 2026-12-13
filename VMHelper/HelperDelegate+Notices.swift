@@ -16,14 +16,32 @@ final class SeamlessNotifier: NSObject, UNUserNotificationCenterDelegate {
     private let postsNotifications = ProcessInfo.processInfo.environment["VMPANE_NO_USER_NOTIFICATIONS"] != "1"
     private var asked = false
 
-    init(controller: HelperController) {
+    /// Shows the Windows desktop (a notice about Windows itself was clicked).
+    private let showDesktop: @MainActor () -> Void
+
+    init(controller: HelperController, showDesktop: @escaping @MainActor () -> Void) {
         self.controller = controller
+        self.showDesktop = showDesktop
         super.init()
         if postsNotifications { UNUserNotificationCenter.current().delegate = self }
         Task { [weak self] in
             for await notice in controller.notices { await self?.show(notice) }
         }
+        Task { [weak self] in
+            for await need in controller.needs { await self?.show(need) }
+        }
     }
+
+    /// What Windows needs of the person (a restart for updates, disk space): clicked, the Windows desktop shows.
+    private func show(_ need: SeamlessAttention.Notice) async {
+        let (title, body) = need.text
+        noticeLog.notice("Windows needs the person: \(title, privacy: .public)")
+        guard postsNotifications else { return }
+        await post(title: title, subtitle: "", body: body, app: Self.windowsItself)
+    }
+
+    /// The `app` of a notice about Windows itself.
+    nonisolated static let windowsItself = "vmpane:windows"
 
     private func show(_ notice: AgentGuestNotification) async {
         guard await controller.currentConfig.ui.fields.windowsNotifications != false else { return }
@@ -31,18 +49,24 @@ final class SeamlessNotifier: NSObject, UNUserNotificationCenterDelegate {
         let name = app?.name ?? AppStubWriter.displayName(ofAppID: notice.app)
         noticeLog.notice("Windows notification from \(notice.app, privacy: .public)")
         guard postsNotifications else { return }
+        await post(
+            title: notice.title.isEmpty ? name : notice.title, subtitle: notice.title.isEmpty ? "" : name, body: notice.body,
+            app: notice.app)
+    }
+
+    private func post(title: String, subtitle: String, body: String, app: String) async {
         let center = UNUserNotificationCenter.current()
         if !asked {
             asked = true
             _ = try? await center.requestAuthorization(options: [.alert, .sound])
         }
         let content = UNMutableNotificationContent()
-        content.title = notice.title.isEmpty ? name : notice.title
-        content.subtitle = notice.title.isEmpty ? "" : name
-        content.body = notice.body
+        content.title = title
+        content.subtitle = subtitle
+        content.body = body
         content.sound = .default
-        content.userInfo = ["app": notice.app]
-        content.threadIdentifier = notice.app
+        content.userInfo = ["app": app]
+        content.threadIdentifier = app
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
@@ -57,6 +81,7 @@ final class SeamlessNotifier: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard let app = response.notification.request.content.userInfo["app"] as? String else { return }
         await MainActor.run { NSApp.activate() }
+        if app == Self.windowsItself { return await MainActor.run { self.showDesktop() } }
         if let front = await controller.seamlessWindowsOfApp(app).first { await controller.seamlessActivate(front) }
     }
 }
