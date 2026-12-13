@@ -211,7 +211,6 @@ fn text(read: impl FnOnce(&mut [u16]) -> i32) -> String {
     String::from_utf16_lossy(&buf[..len])
 }
 
-/// `notepad.exe` for a pid, or empty when Windows will not say (a protected process).
 /// A packaged process's AppUserModelID (`GetApplicationUserModelId`); none for a plain desktop program.
 fn process_aumid(pid: u32) -> Option<String> {
     use windows::Win32::Foundation::ERROR_SUCCESS;
@@ -229,6 +228,7 @@ fn process_aumid(pid: u32) -> Option<String> {
     }
 }
 
+/// `notepad.exe` for a pid, or empty when Windows will not say (a protected process).
 fn process_name(pid: u32) -> String {
     // SAFETY: the handle is closed once; the buffer is valid for its length.
     unsafe {
@@ -616,7 +616,6 @@ mod dpi {
     }
 }
 
-/// What `shell.seamless {on}` changed, to put back at `{on: false}`.
 /// Runs `op` with the taskbar shown (seamless mode hides it: the notification area's icons are in UI Automation only
 /// while it shows), then hides it again and puts back the work area. Outside seamless mode, just `op`.
 pub fn with_taskbar<T>(op: impl FnOnce() -> T) -> T {
@@ -648,6 +647,7 @@ pub fn with_taskbar<T>(op: impl FnOnce() -> T) -> T {
     result
 }
 
+/// What `shell.seamless {on}` changed, to put back at `{on: false}`.
 struct ShellBefore {
     work_area: RECT,
     transparency: Option<u32>,

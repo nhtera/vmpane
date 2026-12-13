@@ -34,6 +34,7 @@ public actor AgentConnection {
     var nextHostStream: UInt32 = 1
     var clipboardNotices: [ContinuousClock.Instant] = []
     var windowsNotices: [ContinuousClock.Instant] = []
+    var toastNotices: [ContinuousClock.Instant] = []
     /// When the last bytes arrived, and whether reading is held back by a full stream (`watchIdle`).
     var lastReceived = ContinuousClock.now
     var readingPaused = false

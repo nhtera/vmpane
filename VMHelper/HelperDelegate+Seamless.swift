@@ -128,11 +128,7 @@ extension HelperDelegate {
                 let before = self?.seamlessSpan
                 guard let self, let wanted = self.seamlessDisplayWanted(), self.seamlessSpan != before else { return }
                 seamlessLog.notice("seamless mode: the displays changed: asking for \(wanted.widthPx)x\(wanted.heightPx)")
-                Task {
-                    _ = await controller.seamlessPrepareConfig(widthPx: Int(wanted.widthPx), heightPx: Int(wanted.heightPx))
-                    _ = await controller.seamlessSetDisplay(wanted)
-                    await controller.seamlessShell(enabled: true, workArea: wanted.workArea)
-                }
+                Task { await controller.seamlessWant(wanted) }
             }
         }
     }

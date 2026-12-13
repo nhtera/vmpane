@@ -12,8 +12,12 @@ extension LibraryStore {
             return
         }
         // The menu bar shows the wait (a start or resume first takes a few seconds).
-        openingApps[id] = name ?? "a Windows app"
-        defer { openingApps[id] = nil }
+        let opening = name ?? "a Windows app"
+        openingApps[id, default: []].append(opening)
+        defer {
+            if let index = openingApps[id]?.firstIndex(of: opening) { openingApps[id]?.remove(at: index) }
+            if openingApps[id]?.isEmpty == true { openingApps[id] = nil }
+        }
         if !row.isRunning { await perform(.start(headless: true), on: id) }
         for attempt in 1...6 {
             do {

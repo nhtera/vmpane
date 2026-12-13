@@ -17,6 +17,8 @@ public enum AgentLimits {
     public static let maxClipboardChangedPerSecond = 10
     /// `windows.changed` notifications accepted per second before the connection is dropped.
     public static let maxWindowsChangedPerSecond = 30
+    /// `notifications.shown` a guest may send a minute; more closes the connection.
+    public static let maxNotificationsPerMinute = 30
     /// `windows.list` / `windows.changed`: at most this many windows; titles and classes this many characters.
     public static let maxWindows = 256
     public static let windowMaxTitle = 256

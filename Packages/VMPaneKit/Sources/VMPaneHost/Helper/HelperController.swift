@@ -49,6 +49,8 @@ public actor HelperController {
     let attentionNotices = AsyncStream.makeStream(of: SeamlessAttention.Notice.self, bufferingPolicy: .bufferingNewest(4))
     public nonisolated var needs: AsyncStream<SeamlessAttention.Notice> { attentionNotices.stream }
     var seamlessAttention = SeamlessAttention()
+    /// The guest display seamless mode wants now (it follows the Mac's displays): set at each agent connection.
+    var seamlessWanted: SeamlessDisplay?
     /// Seamless mode's last picture of the guest's windows (empty outside it): an app opened again comes forward.
     var seamlessWindows = SeamlessModel()
     /// The budget of the drag out of the guest's window under way (`dragOutProbe` starts one).

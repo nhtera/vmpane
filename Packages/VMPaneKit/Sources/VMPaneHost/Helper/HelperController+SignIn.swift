@@ -61,14 +61,15 @@ extension HelperController {
     /// agent setting or question applies; nothing kept, or anything amiss, and the app opens behind the lock screen,
     /// which seamless mode then shows ("Windows needs you").
     func signInForPerson(_ caller: CallerIdentity) async {
-        guard caller.identity == .ui || caller.identity == .operator, !signingIn, let backend, state == .running,
-            let agent = await agentHub.waitForConnection(timeout: Self.appsWait),
+        // Claimed before the first wait, for the whole call: two launches at once type the password once.
+        guard caller.identity == .ui || caller.identity == .operator, !signingIn, let backend, state == .running else { return }
+        signingIn = true
+        defer { signingIn = false }
+        guard let agent = await agentHub.waitForConnection(timeout: Self.appsWait),
             await agentHub.status.peer?.hello.caps?.contains(AgentCap.sessionState) == true,
             let session = try? await Self.sessionState(agent), session == .greeter || session == .locked,
             let password = try? await keptPassword(backend)
         else { return }
-        signingIn = true
-        defer { signingIn = false }
         do {
             _ = try await typePassword(password, backend: backend, agent: agent, admitted: agentGeneration, caller: caller)
         } catch {
