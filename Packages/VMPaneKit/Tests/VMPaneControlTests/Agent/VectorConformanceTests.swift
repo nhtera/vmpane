@@ -201,6 +201,7 @@ private func expectation(for result: Result<RPCMessage, AgentCodec.DecodeError>)
         AgentMethod.inputText, AgentMethod.windowHitTest, AgentMethod.windowMove,
         AgentMethod.appsList, AgentMethod.appsIcon, AgentMethod.appsLaunch, AgentMethod.notificationsWatch,
         AgentMethod.notificationsShown, AgentMethod.trayList, AgentMethod.trayClick,
+        AgentMethod.systemStatus,
     ]
     #expect(Set(swift) == Set(methods.keys))
     let fromGuest = methods.filter { $0.value["direction"] == "guestToHost" }.map(\.key)

@@ -45,6 +45,10 @@ public actor HelperController {
     /// Seamless mode: the toasts Windows shows (`notifications.shown`), for the Mac's Notification Center.
     let guestNotices = AsyncStream.makeStream(of: AgentGuestNotification.self, bufferingPolicy: .bufferingNewest(16))
     public nonisolated var notices: AsyncStream<AgentGuestNotification> { guestNotices.stream }
+    /// Seamless mode: what Windows needs of the person (`SeamlessAttention`).
+    let attentionNotices = AsyncStream.makeStream(of: SeamlessAttention.Notice.self, bufferingPolicy: .bufferingNewest(4))
+    public nonisolated var needs: AsyncStream<SeamlessAttention.Notice> { attentionNotices.stream }
+    var seamlessAttention = SeamlessAttention()
     /// Seamless mode's last picture of the guest's windows (empty outside it): an app opened again comes forward.
     var seamlessWindows = SeamlessModel()
     /// The budget of the drag out of the guest's window under way (`dragOutProbe` starts one).

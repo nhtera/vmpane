@@ -159,3 +159,24 @@ private func window(_ id: UInt64, _ rect: [Int32] = [10, 20, 300, 200], state: A
     #expect(list.items[0].png?.count == 6)
     #expect(list.items[1].png == nil)
 }
+
+/// Windows needing a restart, or nearly out of disk space, is said once when it starts and again a day later.
+@Test func windowsNeedsAreSaidWhenTheyStartAndDaily() {
+    var attention = SeamlessAttention()
+    let start = ContinuousClock.now
+    let total: UInt64 = 64 << 30
+    let fine = AgentSystemStatus(rebootPending: false, diskFreeBytes: 30 << 30, diskTotalBytes: total)
+    #expect(attention.observe(fine, at: start).isEmpty)
+    let restart = AgentSystemStatus(rebootPending: true, diskFreeBytes: 30 << 30, diskTotalBytes: total)
+    #expect(attention.observe(restart, at: start) == [.restartForUpdates])
+    #expect(attention.observe(restart, at: start + .seconds(600)).isEmpty)
+    #expect(attention.observe(restart, at: start + .seconds(25 * 3600)) == [.restartForUpdates])
+    // 64 GiB drive: low below 3.2 GiB (5 %), not at 4 GiB.
+    #expect(attention.observe(AgentSystemStatus(rebootPending: false, diskFreeBytes: 4 << 30, diskTotalBytes: total), at: start).isEmpty)
+    #expect(
+        attention.observe(AgentSystemStatus(rebootPending: false, diskFreeBytes: 3 << 30, diskTotalBytes: total), at: start)
+            == [.lowDisk(freeBytes: 3 << 30)])
+    // Solved, then back: said again at once.
+    #expect(attention.observe(fine, at: start).isEmpty)
+    #expect(attention.observe(restart, at: start + .seconds(60)) == [.restartForUpdates])
+}

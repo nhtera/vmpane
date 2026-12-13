@@ -20,6 +20,8 @@ the Dock, and suspends itself when no app is open.
 - `vmpane apps list|launch|open` and the read-only MCP tool `vm_apps`.
 - In seamless mode Windows' notification area (its system tray) is a menu in the Mac's menu bar: choose an icon to click
   it, hold ⌥ for its menu.
+- In seamless mode VMPane tells you in Notification Center when Windows waits for a restart to finish updates or
+  its drive C is nearly full.
 - In seamless mode Windows' notifications appear in the Mac's Notification Center (Settings › Display, on by default);
   clicking one brings its app forward.
 

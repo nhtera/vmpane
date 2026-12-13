@@ -91,6 +91,9 @@ impl Agent {
                     caps.extend([cap::NET, cap::PORTS]);
                 }
                 caps.extend([cap::FREEZE, cap::REVEAL, cap::DESKTOP, cap::SESSION_STATE]);
+                if cfg!(windows) {
+                    caps.push(cap::SYSTEM_STATUS);
+                }
                 if crate::transport::NEEDS_ACKS {
                     caps.push(cap::ACK);
                 }

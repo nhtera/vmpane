@@ -29,7 +29,8 @@ scenario_run() {
     ((status == 0)) || return "$status"
     work=$(mktemp -d /tmp/vp-ws.XXXXXX)
     # Windows' toasts are logged, not posted: Notification Center would ask its question on the Mac's screen.
-    export VMPANE_SUPPORT_DIR="$work/s" VMPANE_SEAMLESS_APPS_DIR="$work/apps" VMPANE_NO_USER_NOTIFICATIONS=1
+    export VMPANE_SUPPORT_DIR="$work/s" VMPANE_SEAMLESS_APPS_DIR="$work/apps" VMPANE_NO_USER_NOTIFICATIONS=1 \
+        VMPANE_SEAMLESS_SYSTEM_CHECK_S=20
     mkdir -p "$VMPANE_SUPPORT_DIR/VMs"
     bundle="$VMPANE_SUPPORT_DIR/VMs/W.vmpane"
     it_clone_bundle "$golden" "$bundle"
@@ -98,6 +99,28 @@ scenario_run() {
     it_wait_for 30 it_mac_windows 'Windows Security' >/dev/null || it_fail "choosing Windows Security's icon opened no window" || return 1
     echo "$IT_SCENARIO: the notification area's menu opened Windows Security"
     it_agent_exec 'taskkill /IM SecHealthUI.exe /F' >/dev/null 2>&1
+
+    # Windows waiting for a restart to finish updates is told on the Mac (logged; asked every 20 s here).
+    it_agent_exec 'reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired" /f' >/dev/null ||
+        it_fail "marking a restart as pending failed" || return 1
+    it_wait_for 60 bash -c "/usr/bin/log show --last 2m --predicate 'processID == $pid AND category == \"notifications\"' | grep -q 'Windows needs the person: Windows needs a restart'" ||
+        it_fail "a pending restart was not told" || return 1
+    it_agent_exec 'reg delete "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired" /f' >/dev/null
+    echo "$IT_SCENARIO: a restart pending for updates was told on the Mac"
+
+    # More kinds of app, each as a Mac window: a Store app (Calculator, in ApplicationFrameHost), Edge (Chromium),
+    # File Explorer.
+    for wanted in 'Calculator:Calculator' 'Microsoft Edge:Edge' 'File Explorer:File Explorer'; do
+        local name=${wanted%%:*} title=${wanted#*:} app
+        app=$(jq -r --arg n "$name" '[.apps[] | select(.name == $n)][0].id // empty' <<<"$apps")
+        [[ -n $app ]] || it_fail "no app named $name" || return 1
+        it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$app" '{id: $id}')" >/dev/null || it_fail "launching $name failed" || return 1
+        it_wait_for 60 it_mac_windows "$title" >/dev/null ||
+            it_fail "no Mac window for $name (windows: $(swift "$VMPANE_ROOT/itest/lib/windows_of.swift" "$pid" | tr '\n' ';'))" || return 1
+        echo "$IT_SCENARIO: $name shows as a Mac window ($(it_mac_windows "$title" | head -1))"
+    done
+    it_agent_exec 'taskkill /IM CalculatorApp.exe /F & taskkill /IM msedge.exe /F' >/dev/null 2>&1
+    it_agent_exec --user 'powershell -NoProfile -Command "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }"' >/dev/null 2>&1
 
     # The Windows app in front names a menu of the helper's menu bar (read through Accessibility, nothing pressed).
     it_wait_for 10 bash -c "osascript -e 'tell application \"System Events\" to get name of menu bar items of menu bar 1 of (first process whose unix id is $pid)' | grep -q Notepad" ||

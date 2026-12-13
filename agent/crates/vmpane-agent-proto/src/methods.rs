@@ -47,6 +47,9 @@ pub mod method {
     /// Whether the guest shows its login screen, a locked session or a signed-in desktop, answered by the
     /// daemon from what only the system can set ([`cap::SESSION_STATE`]).
     pub const SESSION_STATE: &str = "session.state";
+    /// What the system needs of the person: a restart to finish updates, and the system drive's free space,
+    /// answered by the daemon ([`cap::SYSTEM_STATUS`], Windows guests).
+    pub const SYSTEM_STATUS: &str = "system.status";
     /// The files a drag going on in the guest carries, while the person drags out of the VM's window
     /// ([`cap::DRAG`], served by the session helper).
     pub const DRAG_PROBE: &str = "drag.probe";
@@ -143,6 +146,19 @@ pub mod cap {
     pub const NOTIFICATIONS: &str = "notifications";
     /// `tray.list`, `tray.click` (Windows guests): the notification area's icons.
     pub const TRAY: &str = "tray";
+    /// `system.status` (Windows guests).
+    pub const SYSTEM_STATUS: &str = "system.status";
+}
+
+/// `system.status` result.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemStatus {
+    /// Updates wait for a restart (Windows Update or servicing says so).
+    pub reboot_pending: bool,
+    /// The system drive's free and total bytes (for the user, quotas included).
+    pub disk_free_bytes: u64,
+    pub disk_total_bytes: u64,
 }
 
 /// Who sends a method.

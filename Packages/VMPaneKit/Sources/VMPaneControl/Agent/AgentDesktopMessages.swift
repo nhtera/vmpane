@@ -3,6 +3,29 @@ import VMPaneCore
 
 // MARK: notifications and the notification area (seamless mode, Windows guests)
 
+extension AgentMethod {
+    /// A restart that updates wait for, and the system drive's space (`AgentCap.systemStatus`, Windows guests).
+    public static let systemStatus = "system.status"
+}
+
+extension AgentCap {
+    /// `system.status` (Windows guests).
+    public static let systemStatus = "system.status"
+}
+
+/// `system.status`: what Windows needs of the person.
+public struct AgentSystemStatus: Codable, Equatable, Sendable {
+    public var rebootPending: Bool
+    public var diskFreeBytes: UInt64
+    public var diskTotalBytes: UInt64
+
+    public init(rebootPending: Bool, diskFreeBytes: UInt64, diskTotalBytes: UInt64) {
+        self.rebootPending = rebootPending
+        self.diskFreeBytes = diskFreeBytes
+        self.diskTotalBytes = diskTotalBytes
+    }
+}
+
 /// A notification-area icon. The name and picture are the guest's: untrusted (cleaned and capped; a picture that
 /// is no PNG is dropped).
 public struct AgentTrayItem: Codable, Equatable, Sendable {
