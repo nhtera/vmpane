@@ -297,13 +297,12 @@ extension HelperController {
         }
     }
 
+    /// The saved state gone from `current/state/` once this returns; its files are deleted afterwards, in the
+    /// background (seconds for a guest's memory: a resume's start would wait for them).
     func clearSavedState() async {
-        let directory = stateDirectory
-        await Blocking.run {
-            for entry in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
-                try? FileManager.default.removeItem(at: entry)
-            }
-        }
+        let bundle = prepared.lock.bundle
+        guard await Blocking.run({ bundle.moveSavedStateAside() }) != nil else { return }
+        Task.detached(priority: .utility) { bundle.deleteDiscardedState() }
     }
 
     // MARK: - Shutdown

@@ -158,3 +158,25 @@ func diskPathsMustStayInsideTheBundle(path: String) throws {
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)
     }
 }
+
+@Test func savedStateMovesAsideAtOnceThenGoes() throws {
+    try withTempDirectory { dir in
+        let bundle = try VMBundle.create(at: dir.appendingPathComponent("A.vmpane"), config: makeConfig())
+        #expect(bundle.moveSavedStateAside() == nil)  // nothing saved
+        try Data("state".utf8).write(to: bundle.stateDirectory.appendingPathComponent("state.qemu"))
+        try Data("{}".utf8).write(to: bundle.stateDirectory.appendingPathComponent(StateMeta.fileName))
+        #expect(bundle.isSuspended)
+
+        let aside = try #require(bundle.moveSavedStateAside())
+        #expect(!bundle.isSuspended)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: bundle.stateDirectory.path).isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: aside.path).sorted() == [StateMeta.fileName, "state.qemu"].sorted())
+        #expect(!aside.path.hasPrefix(bundle.currentDirectory.path))  // not in what snapshots clone
+
+        // A new save while the old one is still being deleted stays.
+        try Data("new".utf8).write(to: bundle.stateDirectory.appendingPathComponent("state.qemu"))
+        bundle.deleteDiscardedState()
+        #expect(!FileManager.default.fileExists(atPath: aside.path))
+        #expect(FileManager.default.fileExists(atPath: bundle.stateDirectory.appendingPathComponent("state.qemu").path))
+    }
+}
