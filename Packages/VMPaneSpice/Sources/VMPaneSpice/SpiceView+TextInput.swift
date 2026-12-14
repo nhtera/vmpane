@@ -7,9 +7,8 @@ private let imeLog = Logger(subsystem: "app.vmpane.mac.vm", category: "ime")
 /// Mac input methods in seamless mode: with one selected (a layout that is not a plain `com.apple.keylayout.*`), a key
 /// goes to it first. What it commits reaches the guest as characters through the agent (`typeText`, `input.text`),
 /// whatever the guest's own keyboard layout; keys it hands back (arrows, Return, Delete, shortcuts) go to the guest as
-/// scancodes, as without it. What it is still composing is typed too, as it changes (only the difference: the
-/// backspaces and characters that turn what the guest shows into the new text, `ComposedText`), so the guest shows the
-/// word as it forms, as Windows' own input methods show it.
+/// scancodes, as without it. With `showsComposing`, what it is still composing is typed too, as it changes (only the
+/// difference: the backspaces and characters that turn what the guest shows into the new text, `ComposedText`).
 extension SpiceView: @preconcurrency NSTextInputClient {
     /// Whether the key went to the input method (true: nothing more to do with its press).
     func composeKey(_ event: NSEvent) -> Bool {
@@ -27,9 +26,10 @@ extension SpiceView: @preconcurrency NSTextInputClient {
         return !source.hasPrefix("com.apple.keylayout.")
     }
 
-    /// Whether composing text is typed into the guest as it forms (on unless `VMPANE_SEAMLESS_COMPOSE=0`: then only
-    /// what the input method commits is typed).
-    static let showsComposing = ProcessInfo.processInfo.environment["VMPANE_SEAMLESS_COMPOSE"] != "0"
+    /// Whether composing text is typed into the guest as it forms (`VMPANE_SEAMLESS_COMPOSE=1`). Off: in a live test
+    /// (2026-12-14) Windows lost or garbled characters typed in quick bursts after backspaces, in Notepad and in a
+    /// plain text box alike, with the same keys sent from inside Windows; only what the input method commits is typed.
+    static let showsComposing = ProcessInfo.processInfo.environment["VMPANE_SEAMLESS_COMPOSE"] == "1"
 
     func insertText(_ string: Any, replacementRange: NSRange) {
         imeLog.debug("insert, \(self.markedText.count) composing")

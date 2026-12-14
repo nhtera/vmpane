@@ -113,9 +113,6 @@ NS_ASSUME_NONNULL_END
 
     // VMPane: the view, to ask an on-demand view (enableSetNeedsDisplay) for a draw
     __weak MTKView *_view;
-
-    // VMPane: the last frame drawn, for a view that keeps parts of it (drawRects)
-    id<MTLTexture> _frame;
 }
 
 @synthesize device = _device;
@@ -236,19 +233,6 @@ NS_ASSUME_NONNULL_END
     }
 }
 
-- (void)setDrawRects:(NSArray<NSValue *> *)drawRects {
-    if (drawRects == _drawRects || [drawRects isEqualToArray:_drawRects]) {
-        return;
-    }
-    _drawRects = [drawRects copy];
-    if (!drawRects) {
-        _frame = nil;
-    }
-    if (self.renderSourceData) {
-        [self _setNeedsUpdate];
-    }
-}
-
 /// VMPane: marks the frame stale, and asks a view that draws only on demand for a draw. Must be called from main thread
 - (void)_setNeedsUpdate {
     self.renderNeedsUpdate = YES;
@@ -331,51 +315,13 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
     id<MTLCommandBuffer> commandBuffer = [_commandQueue commandBuffer];
     commandBuffer.label = @"Draw Frame";
 
-    NSArray<NSValue *> *drawRects = self.drawRects;
-    if (drawRects) {
-        // VMPane: draw the parts that change into the kept frame, then show the whole frame.
-        id<MTLTexture> target = currentDrawable.texture;
-        BOOL fresh = NO;
-        if (!_frame || _frame.width != target.width || _frame.height != target.height ||
-            _frame.pixelFormat != target.pixelFormat) {
-            MTLTextureDescriptor *descriptor =
-                [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:target.pixelFormat
-                                                                   width:target.width
-                                                                  height:target.height
-                                                               mipmapped:NO];
-            descriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
-            descriptor.storageMode = MTLStorageModePrivate;
-            _frame = [_device newTextureWithDescriptor:descriptor];
-            _frame.label = @"Kept Frame";
-            fresh = YES;
-        }
-        MTLRenderPassDescriptor *framePass = [MTLRenderPassDescriptor renderPassDescriptor];
-        framePass.colorAttachments[0].texture = _frame;
-        framePass.colorAttachments[0].clearColor = renderPassDescriptor.colorAttachments[0].clearColor;
-        framePass.colorAttachments[0].loadAction = fresh ? MTLLoadActionClear : MTLLoadActionLoad;
-        framePass.colorAttachments[0].storeAction = MTLStoreActionStore;
-        [self _renderCommand:commandBuffer
-                  drawSource:sourceData
-              viewportOrigin:self.renderViewportOrigin
-               viewportScale:self.renderViewportScale
-                viewportSize:self.renderViewportSize
-                     sampler:self.renderSampler
-        renderPassDescriptor:framePass
-                   drawRects:fresh ? nil : drawRects];
-        id<MTLBlitCommandEncoder> blit = [commandBuffer blitCommandEncoder];
-        blit.label = @"Show Kept Frame";
-        [blit copyFromTexture:_frame toTexture:target];
-        [blit endEncoding];
-    } else {
-        [self _renderCommand:commandBuffer
-                  drawSource:sourceData
-              viewportOrigin:self.renderViewportOrigin
-               viewportScale:self.renderViewportScale
-                viewportSize:self.renderViewportSize
-                     sampler:self.renderSampler
-        renderPassDescriptor:renderPassDescriptor
-                   drawRects:nil];
-    }
+    [self _renderCommand:commandBuffer
+              drawSource:sourceData
+          viewportOrigin:self.renderViewportOrigin
+           viewportScale:self.renderViewportScale
+            viewportSize:self.renderViewportSize
+                 sampler:self.renderSampler
+    renderPassDescriptor:renderPassDescriptor];
 
     [commandBuffer presentDrawable:currentDrawable];
 
@@ -468,8 +414,7 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
          viewportScale:(CGFloat)viewportScale
           viewportSize:(vector_uint2)viewportSize
                sampler:(id<MTLSamplerState>)sampler
-  renderPassDescriptor:(MTLRenderPassDescriptor *)renderPassDescriptor
-             drawRects:(nullable NSArray<NSValue *> *)drawRects {
+  renderPassDescriptor:(MTLRenderPassDescriptor *)renderPassDescriptor {
     id<MTLRenderCommandEncoder> renderEncoder =
         [commandBuffer renderCommandEncoderWithDescriptor:renderPassDescriptor];
     renderEncoder.label = @"View Presentation";
@@ -477,32 +422,6 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
     [renderEncoder setRenderPipelineState:_pipelineState];
 
     NSAssert(source.isVisible, @"Screen should be visible at this point!");
-
-    // VMPane: only the parts asked for (each its own scissored draw), or the whole target
-    id<MTLTexture> target = renderPassDescriptor.colorAttachments[0].texture;
-    NSArray<NSValue *> *parts = drawRects ?: @[[NSValue valueWithRect:CGRectMake(0, 0, target.width, target.height)]];
-    for (NSValue *part in parts) {
-        CGRect rect = CGRectIntersection(CGRectIntegral(part.rectValue), CGRectMake(0, 0, target.width, target.height));
-        if (CGRectIsNull(rect) || CGRectIsEmpty(rect)) {
-            continue;
-        }
-        MTLScissorRect scissor = {(NSUInteger)rect.origin.x, (NSUInteger)rect.origin.y, (NSUInteger)rect.size.width,
-                                  (NSUInteger)rect.size.height};
-        [renderEncoder setScissorRect:scissor];
-        [self _renderEncoder:renderEncoder drawSource:source viewportOrigin:viewportOrigin viewportScale:viewportScale
-                viewportSize:viewportSize sampler:sampler];
-    }
-
-    [renderEncoder endEncoding];
-    return YES;
-}
-
-- (void)_renderEncoder:(id<MTLRenderCommandEncoder>)renderEncoder
-            drawSource:(id<CSRenderSource>)source
-        viewportOrigin:(CGPoint)viewportOrigin
-         viewportScale:(CGFloat)viewportScale
-          viewportSize:(vector_uint2)viewportSize
-               sampler:(id<MTLSamplerState>)sampler {
 
     CGPoint origin = CGPointMake(viewportOrigin.x + source.offset.x * viewportScale,
                                  viewportOrigin.y + source.offset.y * viewportScale);
@@ -534,6 +453,8 @@ static matrix_float4x4 matrix_scale_translate(CGFloat scale, CGPoint translate)
                 viewportSize:viewportSize
                      sampler:sampler];
     }
+
+    [renderEncoder endEncoding];
 }
 
 - (void)_renderEncoder:(id<MTLRenderCommandEncoder>)renderEncoder
