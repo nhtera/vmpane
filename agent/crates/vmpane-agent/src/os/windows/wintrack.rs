@@ -839,34 +839,52 @@ pub(super) fn write_dword(key: &str, name: &str, value: u32) -> std::io::Result<
     .map_err(std::io::Error::other)
 }
 
-/// Types UTF-16 `units` into the window with the keyboard as Unicode characters (`KEYEVENTF_UNICODE`: a press and a
-/// release each, surrogate pairs as two), whatever the guest's keyboard layout, after `erase` backspaces.
+/// Types UTF-16 `units` into the window in front with the keyboard, after `erase` backspaces, whatever the guest's
+/// keyboard layout: a character a key of the foreground window's layout types (alone or with Shift) as that key, any
+/// other (and surrogate pairs) as a Unicode character (`KEYEVENTF_UNICODE`). Keys, not Unicode characters, where
+/// they exist: Windows 11's Notepad garbles Unicode characters that follow a Vietnamese one (the rest of the text
+/// comes out as spaces), and keeps the same text typed with keys.
 pub fn type_text(erase: u32, units: &[u16]) -> std::io::Result<()> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
-        KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_BACK, VK_LCONTROL, VK_LMENU,
-        VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RWIN,
+        GetAsyncKeyState, GetKeyState, GetKeyboardLayout, INPUT, INPUT_0, INPUT_KEYBOARD,
+        KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
+        MapVirtualKeyExW, SendInput, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_LCONTROL, VK_LMENU,
+        VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RWIN, VkKeyScanExW,
     };
-    let back = |flags: KEYBD_EVENT_FLAGS| INPUT {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let vk_input = |vk: VIRTUAL_KEY, scan: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
-                wVk: VK_BACK,
+                wVk: vk,
+                wScan: scan,
                 dwFlags: flags,
                 ..Default::default()
             },
         },
     };
-    let key = |unit: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: VIRTUAL_KEY(0),
-                wScan: unit,
-                dwFlags: KEYEVENTF_UNICODE | flags,
-                ..Default::default()
+    let unicode = |unit: u16, flags: KEYBD_EVENT_FLAGS| {
+        vk_input(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE | flags)
+    };
+    // The layout of the window that takes the keys, and Caps Lock (it turns Shift around for letters).
+    // SAFETY: no pointers but the thread id's optional out-parameter, none here.
+    let layout =
+        unsafe { GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)) };
+    // SAFETY: no pointers.
+    let caps = unsafe { GetKeyState(i32::from(VK_CAPITAL.0)) } & 1 != 0;
+    let key = |vk: VIRTUAL_KEY, up: bool| {
+        // SAFETY: plain values.
+        let scan =
+            unsafe { MapVirtualKeyExW(u32::from(vk.0), MAPVK_VK_TO_VSC, Some(layout)) } as u16;
+        vk_input(
+            vk,
+            scan,
+            if up {
+                KEYEVENTF_KEYUP
+            } else {
+                KEYBD_EVENT_FLAGS(0)
             },
-        },
+        )
     };
     // Control, Alt or Windows held in the guest would turn the text into shortcuts (Control-Backspace erases whole
     // words): they are let go first.
@@ -881,28 +899,39 @@ pub fn type_text(erase: u32, units: &[u16]) -> std::io::Result<()> {
     .into_iter()
     // SAFETY: no pointers.
     .filter(|vk| unsafe { GetAsyncKeyState(i32::from(vk.0)) } < 0)
-    .map(|vk| INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: vk,
-                dwFlags: KEYEVENTF_KEYUP,
-                ..Default::default()
-            },
-        },
-    })
+    .map(|vk| vk_input(vk, 0, KEYEVENTF_KEYUP))
     .collect();
-    // One batch, erasing first: nothing the person types can land in between.
-    let inputs: Vec<INPUT> = held
-        .into_iter()
-        .chain(
-            (0..erase)
-                .flat_map(|_| [back(KEYBD_EVENT_FLAGS(0)), back(KEYEVENTF_KEYUP)])
-                .chain(units.iter().flat_map(|&unit| {
-                    [key(unit, KEYBD_EVENT_FLAGS(0)), key(unit, KEYEVENTF_KEYUP)]
-                })),
-        )
-        .collect();
+    let mut inputs = held;
+    for _ in 0..erase {
+        inputs.extend([key(VK_BACK, false), key(VK_BACK, true)]);
+    }
+    for &unit in units {
+        let surrogate = (0xD800..0xE000).contains(&unit);
+        // SAFETY: plain values.
+        let scanned = if surrogate {
+            -1
+        } else {
+            unsafe { VkKeyScanExW(unit, layout) }
+        };
+        let (vk, mods) = ((scanned & 0xFF) as u16, ((scanned >> 8) & 0xFF) as u8);
+        // A key alone or with Shift; Control or Alt (AltGr) combinations, and characters no key types, go as Unicode.
+        if scanned == -1 || vk == 0xFF || mods & !1 != 0 {
+            inputs.extend([
+                unicode(unit, KEYBD_EVENT_FLAGS(0)),
+                unicode(unit, KEYEVENTF_KEYUP),
+            ]);
+            continue;
+        }
+        let letter = char::from_u32(u32::from(unit)).is_some_and(char::is_alphabetic);
+        let shift = (mods & 1 != 0) != (caps && letter);
+        if shift {
+            inputs.push(key(VK_LSHIFT, false));
+        }
+        inputs.extend([key(VIRTUAL_KEY(vk), false), key(VIRTUAL_KEY(vk), true)]);
+        if shift {
+            inputs.push(key(VK_LSHIFT, true));
+        }
+    }
     // SAFETY: plain keyboard inputs of the size given.
     let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) } as usize;
     if sent == inputs.len() {
