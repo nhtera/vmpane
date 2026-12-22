@@ -89,6 +89,9 @@ public final class LibraryStore {
     @ObservationIgnored fileprivate var activityRefreshes: [UUID: Task<Void, Never>] = [:]
     /// Each bundle's folder, for its `thumbnail.png` (written atomically: a rename in the folder).
     @ObservationIgnored var folderWatches: [UUID: DispatchSourceFileSystemObject] = [:]
+    /// The folder of running helpers' sockets (`followHelpers`).
+    @ObservationIgnored var helpersWatch: DispatchSourceFileSystemObject?
+    @ObservationIgnored var helpersChanged: Task<Void, Never>?
 
     /// `launch(bundle, headless)` starts a VM's helper (the app's supervisor, via the runtime copy).
     public init(library: VMLibrary, links: LiveVMLink, launch: @escaping @Sendable (VMBundle, Bool) async throws -> Void) {
