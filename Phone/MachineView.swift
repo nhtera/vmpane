@@ -9,6 +9,7 @@ struct MachineView: View {
     }
 
     @Environment(PhoneModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     let place: MachinePlace
     /// What the Mac is doing for this page now.
     @State private var working: String?
@@ -18,6 +19,9 @@ struct MachineView: View {
     var body: some View {
         if let link = model.link(place.mac), let machine = link.machines.first(where: { $0.id == place.vm }) {
             page(link, machine)
+        } else if model.link(place.mac) == nil {
+            // Its Mac was unpaired in Settings.
+            Color.clear.onAppear { dismiss() }
         } else {
             ContentUnavailableView("This machine is no longer in your library", systemImage: "display")
         }
@@ -34,7 +38,7 @@ struct MachineView: View {
                     Text("· \(link.name)")
                     if let working { Text("· \(working)…") } else if let done { Text("· \(done)") }
                 }
-                .font(.subheadline)
+                .font(.subheadline).foregroundStyle(Color.secondary)
             }
             if let note = machine.note { Section { Text(note).foregroundStyle(.secondary) } }
             if !link.isConnected {
@@ -47,7 +51,9 @@ struct MachineView: View {
                             mac: link.id, macName: link.name, vm: machine.id, vmName: machine.name, question: question))
                 }
             }
-            Section { power(machine) }.disabled(working != nil || !link.isConnected)
+            let ready = working == nil && link.isConnected
+            // A list keeps a disabled button's icon in full colour.
+            Section { power(machine).opacity(ready ? 1 : 0.4) }.disabled(!ready)
             if let agent = machine.agent { agentSection(link, machine, agent) }
         }
         .navigationTitle(machine.name)
@@ -78,7 +84,11 @@ struct MachineView: View {
             }
             Button("Suspend", systemImage: "moon.fill") { run(.suspend(vm: machine.id), "Suspending", nil) }
             Button("Take Snapshot", systemImage: "camera.fill") { run(.snapshot(vm: machine.id), "Taking a snapshot", "Snapshot taken") }
-            Button("Shut Down", systemImage: "power", role: .destructive) { confirm = .shutDown }
+            Button(role: .destructive) {
+                confirm = .shutDown
+            } label: {
+                redLabel("Shut Down", "power")
+            }
         case .stopped, .suspended, .error:
             Button(machine.state == .suspended ? "Resume" : "Start", systemImage: "play.fill") {
                 run(.start(vm: machine.id), machine.state == .suspended ? "Resuming" : "Starting", nil)
@@ -103,20 +113,40 @@ struct MachineView: View {
                 LabeledContent {
                     Text(link.local(action.when), style: .time).monospacedDigit()
                 } label: {
-                    Label(action.what.prefix(1).uppercased() + action.what.dropFirst(), systemImage: action.ok ? "checkmark" : "xmark")
+                    Label {
+                        Text(action.what.prefix(1).uppercased() + action.what.dropFirst())
+                    } icon: {
+                        Image(systemName: action.ok ? "checkmark" : "xmark").foregroundStyle(action.ok ? Color.secondary : .red)
+                    }
                 }
                 .font(.subheadline)
             }
-            if agent.takenOver {
-                Button("Resume Agent", systemImage: "play.fill") { run(.resumeAgents(vm: machine.id), "Resuming the agent", nil) }
-            } else {
-                Button("Take Over", systemImage: "hand.raised.fill") { run(.takeOver(vm: machine.id), "Taking over", nil) }
-                Button("Stop Agent", systemImage: "stop.fill", role: .destructive) { confirm = .stopAgent }
+            Group {
+                if agent.takenOver {
+                    Button("Resume Agent", systemImage: "play.fill") { run(.resumeAgents(vm: machine.id), "Resuming the agent", nil) }
+                } else {
+                    Button("Take Over", systemImage: "hand.raised.fill") { run(.takeOver(vm: machine.id), "Taking over", nil) }
+                    Button(role: .destructive) {
+                        confirm = .stopAgent
+                    } label: {
+                        redLabel("Stop Agent", "stop.fill")
+                    }
+                }
             }
+            .opacity(link.isConnected ? 1 : 0.4)
         } header: {
             Text(agent.name).textCase(nil)
         }
         .disabled(!link.isConnected)
+    }
+
+    /// A destructive button's role colours only its words in a list.
+    private func redLabel(_ title: String, _ symbol: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(.red)
+        }
     }
 
     private func run(_ action: RemoteAction, _ doing: String, _ after: String?) {

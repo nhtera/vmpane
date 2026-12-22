@@ -109,8 +109,8 @@ struct WaitingRow: View {
                 Text(waiting.question.title).font(.headline)
                 Text(waiting.question.detail).font(.footnote.monospaced()).foregroundStyle(.secondary).lineLimit(1)
             }
-            .foregroundStyle(.primary)
         }
+        .tint(.primary)
         .accessibilityHint("Shows the whole request to allow or deny")
     }
 }
