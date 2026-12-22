@@ -346,12 +346,12 @@ final class MemoryBox: @unchecked Sendable {
     let model = HelperViewModel(channel: FakeChannel())
     let question = ConfirmationRequest(title: "An AI agent wants to run a command", detail: "rm -rf /tmp/x")
     async let allowed = model.presentApproval(question)
-    await Task.yield()
-    #expect(model.approval == question)
+    // Answered before it is on screen, it would wait for good (one yield is not enough on a busy Mac).
+    #expect(await eventually { model.approval == question })
     model.answerApproval(true)
     #expect(await allowed && model.approval == nil)
     async let dismissed = model.presentApproval(question)
-    await Task.yield()
+    #expect(await eventually { model.approval == question })
     model.dismissApproval()
     #expect(await dismissed == false)
 }
