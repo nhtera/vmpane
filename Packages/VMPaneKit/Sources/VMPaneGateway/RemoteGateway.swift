@@ -214,9 +214,11 @@ public actor RemoteGateway {
         }
         return try await GatewayListener.open(keys, port: nil, name: known.macID, accept: accept, onFailure: failed)
     }
+}
 
-    // MARK: - Connections
+// MARK: - Connections
 
+extension RemoteGateway {
     private func accept(_ connection: NWConnection) {
         let strangers = sessions.values.count { $0.phone == nil }
         guard sessions.count < Self.maxConnections, strangers < Self.maxStrangers else { return connection.cancel() }

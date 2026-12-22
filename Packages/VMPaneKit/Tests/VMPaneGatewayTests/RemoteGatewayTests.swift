@@ -16,12 +16,14 @@ private final class Bench: Sendable {
 
     init(pairingTime: Duration = .seconds(300)) {
         let heard = Heard()
-        gateway = RemoteGateway(paths: paths, macName: { "Test Mac" }, addresses: { ["127.0.0.1"] }, pairingTime: pairingTime) { action, phone in
-            heard.actions.withLock { $0.append(action) }
-            #expect(phone == "Test iPhone")
-            if case .suspend = action { throw RemoteError("cannot suspend") }
-            return Data("ok".utf8)
-        }
+        gateway = RemoteGateway(
+            paths: paths, macName: { "Test Mac" }, addresses: { ["127.0.0.1"] }, pairingTime: pairingTime,
+            handler: { action, phone in
+                heard.actions.withLock { $0.append(action) }
+                #expect(phone == "Test iPhone")
+                if case .suspend = action { throw RemoteError("cannot suspend") }
+                return Data("ok".utf8)
+            })
         self.heard = heard
     }
 

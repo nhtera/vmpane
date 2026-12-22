@@ -38,7 +38,9 @@ final class GatewayListener: Sendable {
         throw CancellationError()
     }
 
-    private init(_ listener: NWListener, _ port: UInt16, _ states: AsyncStream<NWListener.State>, _ onFailure: @escaping @Sendable () -> Void) {
+    private init(
+        _ listener: NWListener, _ port: UInt16, _ states: AsyncStream<NWListener.State>, _ onFailure: @escaping @Sendable () -> Void
+    ) {
         self.listener = listener
         self.port = port
         ended = Task {

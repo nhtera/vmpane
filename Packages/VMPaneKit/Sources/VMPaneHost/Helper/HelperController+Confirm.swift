@@ -171,7 +171,8 @@ extension HelperController {
             }
             openQuestion = nil
             open.answer(params.allow)
-            Self.log.notice("the person answered an agent's question through the app: \(params.allow ? "allowed" : "denied", privacy: .public)")
+            Self.log.notice(
+                "the person answered an agent's question through the app: \(params.allow ? "allowed" : "denied", privacy: .public)")
             return .success([:])
         }
     }

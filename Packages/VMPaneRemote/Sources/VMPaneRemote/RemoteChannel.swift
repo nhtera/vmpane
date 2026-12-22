@@ -15,7 +15,8 @@ public struct RemoteError: Error, Sendable, Equatable, LocalizedError {
 
     static let closed = RemoteError("The connection to your Mac ended.")
     /// Something answered at the Mac's address but does not hold the key this iPhone uses.
-    static let unknownKey = RemoteError("Your Mac did not accept this iPhone. Pair it again in VMPane's Settings on your Mac.", refused: true)
+    static let unknownKey = RemoteError(
+        "Your Mac did not accept this iPhone. Pair it again in VMPane's Settings on your Mac.", refused: true)
 }
 
 /// TLS with keys both ends already share (from pairing) instead of certificates: neither end completes the handshake
@@ -117,7 +118,9 @@ public final class RemoteChannel: Sendable {
         }
     }
 
-    public func receive<Message: Decodable & Sendable>(_ type: Message.Type, limit: Int = RemoteProtocol.maxMessage) async throws -> Message {
+    public func receive<Message: Decodable & Sendable>(
+        _ type: Message.Type, limit: Int = RemoteProtocol.maxMessage
+    ) async throws -> Message {
         let count = try await read(4).reduce(0) { $0 << 8 | Int($1) }
         guard count > 0, count <= limit else {
             close()

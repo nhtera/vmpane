@@ -29,7 +29,8 @@ import VMPaneRemote
 
 @Test func thePairingCodeRoundTrips() throws {
     let offer = PairingOffer(
-        macID: UUID(), macName: "Tên & Mac=1?", hosts: ["192.168.1.5", "100.101.102.103"], port: 50123, secret: Data((0..<32).map { UInt8($0) }))
+        macID: UUID(), macName: "Tên & Mac=1?", hosts: ["192.168.1.5", "100.101.102.103"], port: 50123,
+        secret: Data((0..<32).map { UInt8($0) }))
     #expect(PairingOffer(try #require(offer.url).absoluteString) == offer)
 }
 
