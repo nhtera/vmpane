@@ -70,7 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.start()
         killSwitch.registerHotKey()
         remoteAccess.start(paths: supervisor.paths)
-        Task { await library.reload() }  // paired iPhones see the VMs even when no window is open
+        // Paired iPhones see the VMs, and those started later, even when no window is open.
+        library.followHelpers(paths: supervisor.paths)
+        Task { await library.reload() }
     }
 
     /// A .vmpane bundle opened from Finder (double-click, Open With, or dropped on the Dock icon) joins the library;

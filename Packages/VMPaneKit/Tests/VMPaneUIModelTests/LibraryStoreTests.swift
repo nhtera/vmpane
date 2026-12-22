@@ -123,6 +123,22 @@ func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
     #expect(await eventually { store.row(id)?.state == nil })
 }
 
+/// An agent or the command line starts a VM while no window of the app looks at the library.
+@Test @MainActor func aHelperStartedOutsideTheAppIsFollowedAtOnce() async throws {
+    let links = FakeLinks()
+    let fixture = try makeStore(links)
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let bundle = try fixture.ops.create(name: "Dev", os: .linux, diskGiB: 8)
+    let id = try ConfigStore.load(bundle).id
+    let paths = VMPanePaths(root: fixture.root)
+    fixture.store.followHelpers(paths: paths)
+    await fixture.store.reload()
+    #expect(fixture.store.row(id)?.state == nil)
+    links.run(id, in: .running)
+    try Data().write(to: paths.runDirectory.appendingPathComponent("helper.sock"))
+    #expect(await eventually { fixture.store.row(id)?.state == .running })
+}
+
 @Test @MainActor func actionsGoToTheHelperAndFailuresAreKept() async throws {
     let links = FakeLinks()
     let fixture = try makeStore(links)
