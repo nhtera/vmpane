@@ -40,7 +40,10 @@ public actor RemoteSession {
     public static func connect(to mac: PairedMac, timeout: Duration = .seconds(10)) async throws -> RemoteSession {
         let key = SymmetricKey(data: mac.key)
         let tls = RemoteTLS.Key(identity: mac.deviceID.uuidString, secret: key)
-        let channel = try await first(of: endpoints(mac.id, mac.hosts, mac.port), key: tls, timeout: timeout)
+        // With no iPhone left to expect, the Mac closes its port: a removed one hears nothing from it.
+        let channel = try await first(
+            of: endpoints(mac.id, mac.hosts, mac.port), key: tls, timeout: timeout,
+            hint: " If you removed this iPhone in VMPane's Settings, pair it again.")
         do {
             return try await channel.closing(after: timeout) {
                 guard case .challenge(let challenge) = try await channel.receive(ServerMessage.self) else { throw RemoteError.closed }
@@ -109,7 +112,10 @@ public actor RemoteSession {
             + hosts.map { .hostPort(host: NWEndpoint.Host($0), port: port) }
     }
 
-    private static func first(of endpoints: [NWEndpoint], key: RemoteTLS.Key, timeout: Duration) async throws -> RemoteChannel {
+    /// `hint`: what else to say when no address answers.
+    private static func first(
+        of endpoints: [NWEndpoint], key: RemoteTLS.Key, timeout: Duration, hint: String = ""
+    ) async throws -> RemoteChannel {
         let channels = endpoints.map { RemoteChannel(NWConnection(to: $0, using: RemoteTLS.parameters([key]))) }
         let (winner, refusal) = await withTaskGroup(of: Result<Int, RemoteError>.self) { group in
             for (index, channel) in channels.enumerated() {
@@ -139,7 +145,7 @@ public actor RemoteSession {
         guard let winner else {
             throw refusal
                 ?? RemoteError(
-                    "Can't reach your Mac. Check that it is awake with VMPane open, and that both are on the same network or VPN.")
+                    "Can't reach your Mac. Check that it is awake with VMPane open, and that both are on the same network or VPN." + hint)
         }
         return channels[winner]
     }

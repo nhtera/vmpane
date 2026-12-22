@@ -120,8 +120,12 @@ private final class Bench: Sendable {
         let mac = try await bench.pair(try await bench.offer())
         let session = try await RemoteSession.connect(to: mac)
         try await session.request(.unpair)
-        for _ in 0..<100 where await !bench.gateway.status.phones.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<100 where await bench.gateway.status.port != nil { try await Task.sleep(for: .milliseconds(20)) }
         #expect(await bench.gateway.status.phones.isEmpty)
+        #expect(await bench.gateway.status.port == nil)
+        // It was the only one, so nothing answers it any more: its words say what may have happened.
+        let error = await #expect(throws: RemoteError.self) { try await RemoteSession.connect(to: mac, timeout: .seconds(2)) }
+        #expect(error?.refused == false && error?.message.contains("pair it again") == true)
         await bench.end()
     }
 
