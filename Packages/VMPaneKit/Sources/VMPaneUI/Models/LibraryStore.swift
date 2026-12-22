@@ -58,6 +58,10 @@ public final class LibraryStore {
 
     public internal(set) var rows: [Row] = []
     public var selection: UUID?
+    /// What agents do on each running VM in full, and what they ask for now (`RemoteAccess`): apart from `rows`, so an
+    /// agent's every action does not redraw the library.
+    public internal(set) var agentActivities: [UUID: AgentActivity] = [:]
+    public internal(set) var agentQuestions: [UUID: AgentQuestion] = [:]
     /// The last failed action, for an alert.
     public var lastError: String?
     /// Seamless mode: the Windows apps being opened in each VM (by name), while they open.
@@ -252,6 +256,7 @@ public final class LibraryStore {
                     switch event {
                     case .state(let state): self?.setState(state, for: id)
                     case .activity(let json): self?.setActivity(AgentActivity(json), for: id)
+                    case .question(let json): self?.agentQuestions[id] = AgentQuestion(json)
                     case .install(let json): self?.setInstall(json, for: id)
                     }
                 }
@@ -268,30 +273,45 @@ public final class LibraryStore {
     private func setState(_ state: VMRunState?, for id: UUID) {
         guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
         rows[index].state = state
+        if state == nil {
+            agentActivities[id] = nil
+            agentQuestions[id] = nil
+        }
         if state == nil { (rows[index].agentActing, rows[index].install, rows[index].outdatedRuntime) = (nil, nil, false) }
         if state == nil || state == .stopped { rows[index].suspended = VMBundle.isSuspended(rows[index].bundleURL) }
     }
 
-    public func perform(_ action: Action, on id: UUID) async {
+    /// Low memory is asked about here, at the Mac; a person elsewhere (`RemoteAccess`) is refused with the reason.
+    func run(_ action: Action, on id: UUID, atThisMac: Bool = true) async throws {
         guard let row = row(id) else { return }
-        do {
-            switch action {
-            case .start(let headless):
-                if let lowMemoryGuard, !row.isRunning, !(await hasMemoryToStart(row, lowMemoryGuard)) { return }
-                var id = id
-                if try await needsHelperLaunch(id) {
-                    let bundle = try VMBundle.open(row.bundleURL)
-                    try await launch(bundle, headless)
-                    id = try await attachWhenUp(id, bundle: bundle.url)
+        switch action {
+        case .start(let headless):
+            if let lowMemoryGuard, !row.isRunning {
+                let guarding = atThisMac ? lowMemoryGuard : LowMemoryGuard(memory: lowMemoryGuard.memory) { _ in false }
+                if !(await hasMemoryToStart(row, guarding)) {
+                    if atThisMac { return }
+                    throw RPCError(.busy, "Your Mac is low on memory. Shut down another VM, or start this one at the Mac.")
                 }
-                _ = try await links.call(id, ControlMethod.vmStart.rawValue, params: ["headless": .bool(headless)])
-            case .stop(let force):
-                _ = try await links.call(id, ControlMethod.vmStop.rawValue, params: ["mode": force ? "force" : "graceful"])
-            case .pause: _ = try await links.call(id, ControlMethod.vmPause.rawValue, params: nil)
-            case .resume: _ = try await links.call(id, ControlMethod.vmResume.rawValue, params: nil)
-            case .suspend: _ = try await links.call(id, ControlMethod.vmSuspend.rawValue, params: nil)
-            case .showWindow: _ = try await links.call(id, ControlMethod.vmDisplayShow.rawValue, params: nil)
             }
+            var id = id
+            if try await needsHelperLaunch(id) {
+                let bundle = try VMBundle.open(row.bundleURL)
+                try await launch(bundle, headless)
+                id = try await attachWhenUp(id, bundle: bundle.url)
+            }
+            _ = try await links.call(id, ControlMethod.vmStart.rawValue, params: ["headless": .bool(headless)])
+        case .stop(let force):
+            _ = try await links.call(id, ControlMethod.vmStop.rawValue, params: ["mode": force ? "force" : "graceful"])
+        case .pause: _ = try await links.call(id, ControlMethod.vmPause.rawValue, params: nil)
+        case .resume: _ = try await links.call(id, ControlMethod.vmResume.rawValue, params: nil)
+        case .suspend: _ = try await links.call(id, ControlMethod.vmSuspend.rawValue, params: nil)
+        case .showWindow: _ = try await links.call(id, ControlMethod.vmDisplayShow.rawValue, params: nil)
+        }
+    }
+
+    public func perform(_ action: Action, on id: UUID) async {
+        do {
+            try await run(action, on: id)
         } catch let error as RPCError {
             lastError = error.message
         } catch {
@@ -329,6 +349,7 @@ extension LibraryStore {
 
     fileprivate func setActivity(_ activity: AgentActivity, for id: UUID) {
         guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+        agentActivities[id] = activity
         if rows[index].agentActing != activity.acting { rows[index].agentActing = activity.acting }
         if let client = activity.client, rows[index].agentClient != client { rows[index].agentClient = client }
         // The helper says nothing when an agent goes quiet: look again once the acting window has passed (one look per

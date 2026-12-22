@@ -55,7 +55,8 @@ VMPaneVZ        Virtualization.framework backend                                
 VMPaneQEMU      QEMU child-process backend                                                  -> Core
 VMPaneHost      helper-process logic: agent link, install, networking, import               -> Core, Control, VZ, QEMU
 VMPaneMCP       MCP server (hand-rolled, see ADR 0002)                                      -> Core, Control
-VMPaneUI        shared SwiftUI views and view models                                        -> Core, Control, Host
+VMPaneGateway   paired iPhones and the server they connect to                               -> Core, VMPaneRemote
+VMPaneUI        shared SwiftUI views and view models                                        -> Core, Control, Host, Gateway
 ```
 
 `Packages/VMPaneSpice` (helper only) is the Windows display: CocoaSpice vendored with our patches

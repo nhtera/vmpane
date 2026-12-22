@@ -15,7 +15,8 @@ files like the disks); a Windows VM's TPM and UEFI variables; the agent policy a
 | the person at the Mac | yes | the app; `vmpane` at a terminal (`operator`, once granted) |
 | other processes of the same user | out of scope | everything the user can; VMPane only detects edits of the policy files |
 | other users of the Mac | no | nothing: VMPane's folder is 0700, sockets 0600, and helpers check the peer's uid |
-| the network | no | only port forwards the person bound to all interfaces |
+| the person's paired iPhones | yes, for `RemoteAction`'s list | the gateway in the app (`remote-protocol.md`), while the person lets iPhones connect |
+| the network | no | port forwards the person bound to all interfaces; the gateway's port, which completes no connection without a paired iPhone's key |
 
 ## Threat: any guest
 
@@ -163,7 +164,27 @@ files, sign binaries or drive the app's UI like the user.
   agent leaves; the kill switch ends them, with what they started (Windows: a job; Linux and macOS: the process
   group). Programs the guest system starts for them (Store apps, `open`) are out of its reach.
 
+## Threat: the network, and a lost iPhone
+
+The gateway (`VMPaneGateway`, off until the person pairs an iPhone) is the only port VMPane itself opens to the
+network. Guests can reach it too, like any device on the Mac's networks.
+
+- **Nobody without a key gets past TLS**: it uses a pre-shared key per iPhone, made at pairing and never sent. A phone
+  then proves which one it is with an HMAC of the connection's nonce. Strangers can hold at most 8 connections, 10 s
+  each; messages are at most 16 KiB and are not read before the TLS handshake.
+- **Pairing** needs the QR code on the Mac's screen (one use, five minutes) and the person's Allow at the Mac, after
+  comparing a number both screens show. Someone who photographs the code and connects first shows another number.
+- **What an iPhone may do** is `RemoteAction`: see the VMs and their screens, start, suspend, shut down and snapshot
+  them, answer an agent's question, take over, stop agents and let them act again. It cannot delete a VM, restore a
+  snapshot, run commands, type into a guest, or change settings or an agent's level.
+- **Answering for the person**: `vm.agent.answer` is app-only (`uiOnly`), names the question it answers, and the first
+  answer counts. The iPhone asks for Face ID or the passcode before it allows (on by default); denying needs none.
+- **A lost iPhone**: Settings › iPhone › Remove deletes its key and ends its connection at once.
+
 ## Accepted risks (v1)
+
+- **No forward secrecy for iPhones**: Network.framework's pre-shared keys mean TLS 1.2 without an ephemeral exchange.
+  Recorded traffic can be read by someone who later gets that iPhone's key.
 
 - **SPICE parsing in the unsandboxed helper.** The SPICE client (spice-glib, C, LGPL) decodes what the
   guest-controlled QEMU sends, inside the helper. Mitigation: QEMU never streams video

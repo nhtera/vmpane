@@ -78,6 +78,8 @@ public actor HelperController {
     var confirmationDismiss: (@Sendable () async -> Void)?
     /// A question is on screen (they are asked one at a time).
     var confirming = false
+    /// That question, for the app to show and answer elsewhere (the person's iPhone).
+    var openQuestion: OpenQuestion?
     /// Agent sessions' undo snapshots being taken (concurrent first calls wait for the same one).
     var agentSnapshotTasks: [String: Task<SnapshotMeta?, Never>] = [:]
     /// A snapshot is being taken: the next one waits for it (VZ cannot save a VM's state twice at once).
@@ -227,6 +229,8 @@ public actor HelperController {
         case .vmAppsList?, .vmAppsIcon?, .vmAppsLaunch?: return await appsRequest(request.method, request.params, from: connection)
         case .vmSignIn?: return await signIn(from: connection)
         case .vmAgentActivity?, .vmAgentTakeOver?, .vmAgentResume?, .vmAgentStop?: return await agentActivityRequest(request.method)
+        case .vmAgentQuestion?: return .success(agentQuestion())
+        case .vmAgentAnswer?: return answerQuestion(request.params)
         case .vmDisplayShow?:
             displayContinuation.yield()
             return .success(.object([:]))

@@ -65,6 +65,8 @@ with end-of-file after it starts; when the VM asks before agents run commands, t
 | `vm.agent.takeOver` | `{}` (the person takes over: agents' requests that change anything, and `vm.clipboard.read`, answer `takenOver`, also after waits; a batch or typing under way stops at its next piece; commands and transfers already running go on; the operator CLI is not held) | the activity | uiOnly |
 | `vm.agent.resume` | `{}` | the activity | uiOnly |
 | `vm.agent.stop` | `{}` (ends what agents do on this VM: their commands, desktop apps and transfers, and their connections; then holds them as `vm.agent.takeOver` does until `vm.agent.resume`; unlike the kill switch, only this VM) | the activity | uiOnly |
+| `vm.agent.question` | `{}` | `{question?: {id, title, detail, expiresAt}}`: what an agent asked the person to allow and nobody has answered yet (`expiresAt`: ISO 8601, when no answer becomes a no) | uiOnly |
+| `vm.agent.answer` | `{id, allow}` (answers that question from outside the VM's window, such as the person's iPhone; the first answer counts, and the window's question closes; another id, or one already answered: `invalidState`) | `{}` | uiOnly |
 | `vm.apps.list` | `{}` (a Windows VM's apps, as its Start menu's All apps has them: desktop programs and Store apps; needs the guest tools' `apps` cap and a signed-in user) | `{apps: [{id, name}]}` (by name, at most 512; the guest's names: untrusted) | observe |
 | `vm.apps.icon` | `{id, size?}` (`size`: pixels, 16 to 256, default 256) | `{png}` (base64; decoded and checked before use) | observe |
 | `vm.apps.launch` | `{id, files?, hostFiles?}` (only an app `vm.apps.list` lists; `files`: guest paths for the app to open; `hostFiles`: Mac files copied into the guest's `Desktop/VMPane Drops` first, from VMPane's own app only (Finder's Open With on a Windows app's Mac app); at most 64 each) | `{}` once the guest started it | control |
@@ -117,6 +119,7 @@ at it) needs `control` for clients other than the app and an operator.
 | `vm.stateChanged` | `{state, reason}` |
 | `agent.connectionChanged` | `{connected}` |
 | `agent.activity` | `vm.agent.activity`'s result (topic `vm`, the app's connections only), after every agent request, a take over, a resume, a stop and a kill switch change |
+| `agent.question` | `vm.agent.question`'s result (topic `vm`, the app's connections only), when a question opens and when it closes |
 | `screen.accessibilityNeeded` | `{}` (topic `agent`: a guest refused its controls until the user allows VMPane Agent Accessibility; the VM window says so, once) |
 | `exec.output` | `{execId, stream, dataB64}` |
 | `exec.exited` | `{execId, code, signal}` |

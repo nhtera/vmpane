@@ -2,11 +2,12 @@ import Foundation
 import VMPaneControl
 import VMPaneCore
 
-/// What a VM's helper tells the library: its state, what AI agents are doing on it (`vm.agent.activity`), and its
-/// install's stage (`install.progress`; a new subscriber gets the current one at once).
+/// What a VM's helper tells the library: its state, what AI agents are doing on it (`vm.agent.activity`) and
+/// asking for (`vm.agent.question`), and its install's stage (`install.progress`; a new subscriber gets the current one at once).
 public enum LiveVMEvent: Sendable {
     case state(VMRunState)
     case activity(JSONValue)
+    case question(JSONValue)
     case install(JSONValue)
 }
 
@@ -16,6 +17,14 @@ public protocol LiveVMLink: Sendable {
     func watch(_ vmID: UUID) async -> AsyncStream<LiveVMEvent>?
     /// A control request to the VM's helper.
     func call(_ vmID: UUID, _ method: String, params: JSONValue?) async throws -> JSONValue
+    /// The same, for one that takes longer than most.
+    func call(_ vmID: UUID, _ method: String, params: JSONValue?, timeout: Duration) async throws -> JSONValue
+}
+
+extension LiveVMLink {
+    public func call(_ vmID: UUID, _ method: String, params: JSONValue?, timeout: Duration) async throws -> JSONValue {
+        try await call(vmID, method, params: params)
+    }
 }
 
 /// `LiveVMLink` over `HelperDiscovery`.
@@ -42,9 +51,11 @@ public struct HelperLinks: LiveVMLink {
         }
         // An older helper has no activity to tell.
         let activity = try? await client.call(ControlMethod.vmAgentActivity.rawValue)
+        let question = try? await client.call(ControlMethod.vmAgentQuestion.rawValue)
         return AsyncStream { continuation in
             continuation.yield(.state(first))
             if let activity { continuation.yield(.activity(activity)) }
+            if let question { continuation.yield(.question(question)) }
             let task = Task {
                 for await note in client.notifications {
                     switch note.method {
@@ -54,6 +65,8 @@ public struct HelperLinks: LiveVMLink {
                         }
                     case ControlNotification.agentActivity.rawValue:
                         if let params = note.params { continuation.yield(.activity(params)) }
+                    case ControlNotification.agentQuestion.rawValue:
+                        if let params = note.params { continuation.yield(.question(params)) }
                     case ControlNotification.installProgress.rawValue:
                         if let params = note.params { continuation.yield(.install(params)) }
                     default:
@@ -70,8 +83,12 @@ public struct HelperLinks: LiveVMLink {
     }
 
     public func call(_ vmID: UUID, _ method: String, params: JSONValue?) async throws -> JSONValue {
+        try await call(vmID, method, params: params, timeout: .seconds(30))
+    }
+
+    public func call(_ vmID: UUID, _ method: String, params: JSONValue?, timeout: Duration) async throws -> JSONValue {
         let session = try await connect(vmID)
         defer { session.client.close() }
-        return try await session.client.call(method, params: params)
+        return try await session.client.call(method, params: params, timeout: timeout)
     }
 }

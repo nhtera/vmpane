@@ -38,6 +38,9 @@ final class FakeLinks: LiveVMLink, @unchecked Sendable {
     /// The helper says what agents are doing.
     func emitActivity(_ vmID: UUID, _ activity: JSONValue) { _ = lock.withLock { streams[vmID] }?.yield(.activity(activity)) }
 
+    /// The helper says what an agent asks for (nil: nothing now).
+    func emitQuestion(_ vmID: UUID, _ question: JSONValue) { _ = lock.withLock { streams[vmID] }?.yield(.question(question)) }
+
     /// The helper says where its install is.
     func emitInstall(_ vmID: UUID, _ progress: JSONValue) { _ = lock.withLock { streams[vmID] }?.yield(.install(progress)) }
 

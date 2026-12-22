@@ -25,7 +25,8 @@
   <key>SUPublicEDKey</key><string>$(VMPANE_SPARKLE_PUBLIC_KEY)</string>
   <key>SUAutomaticallyUpdate</key><false/>
   <key>SUAllowsAutomaticUpdates</key><false/>
-  <key>NSLocalNetworkUsageDescription</key><string>VMPane connects to your virtual machines on this Mac’s virtual network to forward ports to them.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>VMPane connects to your virtual machines on this Mac’s virtual network to forward ports to them, and lets iPhones you paired find this Mac.</string>
+  <key>NSBonjourServices</key><array><string>_vmpane._tcp</string></array>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

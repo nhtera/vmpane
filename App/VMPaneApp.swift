@@ -26,6 +26,8 @@ struct VMPaneApp: App {
                     .tabItem { Label("General", systemImage: "gearshape") }
                 AgentsPreferences(paths: appDelegate.supervisor.paths, killSwitch: appDelegate.killSwitch)
                     .tabItem { Label("AI Agents", systemImage: "sparkles") }
+                PhonePreferences(access: appDelegate.remoteAccess)
+                    .tabItem { Label("iPhone", systemImage: "iphone") }
             }
             .frame(width: 520)
         }
@@ -51,6 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }()
 
     lazy var killSwitch = AgentKillSwitch(paths: supervisor.paths)
+    lazy var remoteAccess: RemoteAccess = {
+        let killSwitch = killSwitch
+        return RemoteAccess(
+            store: library,
+            agents: RemoteAccess.AgentSwitch(
+                stopped: { killSwitch.engaged }, stop: { killSwitch.stopAgents() }, letAct: { killSwitch.letAgentsAct() }))
+    }()
 
     lazy var crashReports = CrashReports(paths: supervisor.paths, process: "app")
     lazy var updater = UpdaterController(store: library)
@@ -60,6 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.start()
         updater.start()
         killSwitch.registerHotKey()
+        remoteAccess.start(paths: supervisor.paths)
+        Task { await library.reload() }  // paired iPhones see the VMs even when no window is open
     }
 
     /// A .vmpane bundle opened from Finder (double-click, Open With, or dropped on the Dock icon) joins the library;

@@ -4,6 +4,7 @@ options:
   bundleIdPrefix: app.vmpane
   deploymentTarget:
     macOS: "15.0"
+    iOS: "18.0"
   createIntermediateGroups: true
 configs:
   Debug: debug
@@ -14,6 +15,8 @@ configFiles:
 packages:
   VMPaneKit:
     path: Packages/VMPaneKit
+  VMPaneRemote:
+    path: Packages/VMPaneRemote
   VMPaneSpice:
     path: Packages/VMPaneSpice
   swift-argument-parser:
@@ -176,6 +179,29 @@ targets:
         product: VMPaneMCP
       - package: swift-argument-parser
         product: ArgumentParser
+  # The iPhone app: talks to the Mac app's gateway (Packages/VMPaneKit/Sources/VMPaneGateway).
+  VMPanePhone:
+    type: application
+    platform: iOS
+    sources: [Phone]
+    settings:
+      base:
+        INFOPLIST_FILE: Config/Phone-Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: app.vmpane.phone
+        PRODUCT_NAME: VMPane
+        PRODUCT_MODULE_NAME: VMPanePhone
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The project's settings are the Mac app's.
+        ENABLE_HARDENED_RUNTIME: NO
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Development
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    dependencies:
+      - package: VMPaneRemote
+        product: VMPaneRemote
   VMPaneUITests:
     type: bundle.ui-testing
     platform: macOS
@@ -197,3 +223,7 @@ schemes:
         VMPaneCLI: all
     test:
       targets: [VMPaneUITests]
+  VMPanePhone:
+    build:
+      targets:
+        VMPanePhone: all

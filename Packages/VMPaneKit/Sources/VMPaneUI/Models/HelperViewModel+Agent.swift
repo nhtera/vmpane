@@ -44,6 +44,24 @@ public struct AgentActivity: Equatable, Sendable {
     public var visible: Bool { acting || takenOver || !recent.isEmpty }
 }
 
+/// What an agent asks the person to allow, as the VM's helper says (`vm.agent.question`).
+public struct AgentQuestion: Equatable, Sendable, Identifiable {
+    public var id: UUID
+    public var title: String
+    public var detail: String
+    /// When no answer becomes a no.
+    public var expires: Date
+
+    /// nil: no question is open.
+    public init?(_ json: JSONValue) {
+        guard let question = json["question"], let id = question["id"]?.stringValue.flatMap(UUID.init(uuidString:)),
+            let title = question["title"]?.stringValue, let detail = question["detail"]?.stringValue,
+            let expires = question["expiresAt"]?.stringValue.flatMap(ISO8601DateFormatter().date(from:))
+        else { return nil }
+        (self.id, self.title, self.detail, self.expires) = (id, title, detail, expires)
+    }
+}
+
 extension JSONValue {
     fileprivate var arrayValue: [JSONValue]? {
         if case .array(let items) = self { return items }
