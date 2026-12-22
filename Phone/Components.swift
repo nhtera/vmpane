@@ -36,7 +36,7 @@ struct StateDot: View {
     var body: some View {
         HStack(spacing: 4) {
             Circle().fill(state.color).frame(width: 7, height: 7)
-            Text(state.label).foregroundStyle(.secondary)
+            Text(state.label).foregroundStyle(Color.secondary)
         }
         .font(.subheadline)
         .accessibilityElement(children: .combine)

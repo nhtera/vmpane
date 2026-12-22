@@ -47,10 +47,12 @@ struct ApprovalSheet: View {
                     }.buttonStyle(.bordered)
                 }
                 .controlSize(.large).disabled(answering)
-                .padding(.horizontal, 24).padding(.vertical, 12).background(.bar)
+                .padding(.horizontal, 24).padding(.vertical, 12).background(Color(.systemBackground))
             }
         }
         .presentationDetents([.medium, .large])
+        // Solid: what is behind must not blur into the words to judge.
+        .presentationBackground(Color(.systemBackground))
         .sensoryFeedback(.warning, trigger: waiting.id, condition: { _, _ in true })
     }
 
