@@ -47,8 +47,13 @@ extension HelperController {
         case ControlMethod.vmSnapshotRestore.rawValue:
             return ConfirmationRequest(
                 title: "\(who) wants to restore a snapshot of \(config.name)", detail: "What changed since the snapshot will be lost.")
-        case ControlMethod.vmStop.rawValue, ControlMethod.vmSnapshotDelete.rawValue, ControlMethod.helperShutdown.rawValue:
-            return ConfirmationRequest(title: "\(who) wants to \(request.method) \(config.name)", detail: request.method)
+        case ControlMethod.vmSnapshotDelete.rawValue:
+            return ConfirmationRequest(
+                title: "\(who) wants to delete a snapshot of \(config.name)", detail: "You can no longer go back to that snapshot.")
+        case ControlMethod.vmStop.rawValue where params?["mode"] == "force":
+            return ConfirmationRequest(title: "\(who) wants to force \(config.name) to stop", detail: "Unsaved work in it will be lost.")
+        case ControlMethod.vmStop.rawValue, ControlMethod.helperShutdown.rawValue:
+            return ConfirmationRequest(title: "\(who) wants to shut down \(config.name)", detail: "Unsaved work in it may be lost.")
         default:
             return nil
         }

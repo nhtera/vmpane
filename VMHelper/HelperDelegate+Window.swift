@@ -59,10 +59,10 @@ extension HelperDelegate {
     /// alert: before the VM's first start (no window yet), or while another sheet (Settings, Snapshots) is open on it.
     @MainActor func askInWindow(_ question: ConfirmationRequest) async -> Bool {
         guard let model = windowModel, let showWindow, let window = displayViews.last?.window else {
-            return ConfirmationDialog.ask(question)
+            return await ConfirmationDialog.ask(question)
         }
         showWindow()
-        guard window.isVisible, window.attachedSheet == nil || model.approval != nil else { return ConfirmationDialog.ask(question) }
+        guard window.isVisible, window.attachedSheet == nil || model.approval != nil else { return await ConfirmationDialog.ask(question) }
         NSApp.activate()
         return await model.presentApproval(question)
     }

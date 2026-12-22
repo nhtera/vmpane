@@ -115,7 +115,18 @@ final class GeneralPasteboard: HostPasteboard {
 /// as the default, gone after the helper's minute without an answer.
 @MainActor
 enum ConfirmationDialog {
-    static func ask(_ question: ConfirmationRequest) -> Bool {
+    /// The dialog runs from the run loop, not in this task: a modal loop inside a main actor job holds up every
+    /// other one, so neither an answer from the iPhone, the kill switch nor the timeout could close it.
+    static func ask(_ question: ConfirmationRequest) async -> Bool {
+        waiting = true
+        return await withCheckedContinuation { answer in
+            RunLoop.main.perform(inModes: [.common]) {
+                MainActor.assumeIsolated { answer.resume(returning: waiting && run(question)) }
+            }
+        }
+    }
+
+    private static func run(_ question: ConfirmationRequest) -> Bool {
         let alert = NSAlert()
         alert.messageText = question.title
         alert.informativeText = "Allow it this once? Check what it does first."
@@ -139,14 +150,18 @@ enum ConfirmationDialog {
         defer {
             timeout.cancel()
             showing = false
+            waiting = false
         }
         return alert.runModal() == .alertSecondButtonReturn
     }
 
     /// The helper asks one question at a time: this closes it (a no), e.g. when agents are stopped.
     static func dismiss() {
+        waiting = false
         if showing { NSApp.abortModal() }
     }
 
     private static var showing = false
+    /// Asked, and neither answered nor closed yet: a question closed before its dialog opened never opens it.
+    private static var waiting = false
 }
