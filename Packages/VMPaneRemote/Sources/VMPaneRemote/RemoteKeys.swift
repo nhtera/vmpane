@@ -79,7 +79,8 @@ public struct PairingOffer: Sendable, Equatable {
             let port = value("port").flatMap(UInt16.init), port > 0, let secret = value("key").flatMap(Self.data(hex:)), secret.count == 32
         else { return nil }
         let hosts = (value("hosts") ?? "").split(separator: ",").map(String.init).filter { !$0.isEmpty }
-        self.init(macID: id, macName: String((value("name") ?? "Mac").prefix(80)), hosts: Array(hosts.prefix(16)), port: port, secret: secret)
+        self.init(
+            macID: id, macName: String((value("name") ?? "Mac").prefix(80)), hosts: Array(hosts.prefix(16)), port: port, secret: secret)
     }
 
     private static func hex(_ byte: UInt8) -> String { (byte < 16 ? "0" : "") + String(byte, radix: 16) }
@@ -89,7 +90,9 @@ public struct PairingOffer: Sendable, Equatable {
         guard digits.count.isMultiple(of: 2) else { return nil }
         var bytes = Data()
         for index in stride(from: 0, to: digits.count, by: 2) {
-            guard let byte = UInt8(String(decoding: digits[index...(index + 1)], as: UTF8.self), radix: 16) else { return nil }
+            guard let pair = String(bytes: digits[index...(index + 1)], encoding: .utf8), let byte = UInt8(pair, radix: 16) else {
+                return nil
+            }
             bytes.append(byte)
         }
         return bytes

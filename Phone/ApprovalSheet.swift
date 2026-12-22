@@ -35,8 +35,16 @@ struct ApprovalSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 HStack(spacing: 12) {
-                    Button { answer(false) } label: { Text("Deny").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
-                    Button { answer(true) } label: { Text("Allow Once").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                    Button {
+                        answer(false)
+                    } label: {
+                        Text("Deny").frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent)
+                    Button {
+                        answer(true)
+                    } label: {
+                        Text("Allow Once").frame(maxWidth: .infinity)
+                    }.buttonStyle(.bordered)
                 }
                 .controlSize(.large).disabled(answering)
                 .padding(.horizontal, 24).padding(.vertical, 12).background(.bar)

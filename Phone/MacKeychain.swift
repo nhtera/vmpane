@@ -5,9 +5,11 @@ import VMPaneRemote
 
 /// The paired Macs and their keys, in this iPhone's keychain: never in a backup or on another device.
 enum MacKeychain {
-    private static let query: [CFString: Any] = [
-        kSecClass: kSecClassGenericPassword, kSecAttrService: "app.vmpane.phone.macs", kSecAttrAccount: "macs",
-    ]
+    private static var query: [CFString: Any] {
+        [
+            kSecClass: kSecClassGenericPassword, kSecAttrService: "app.vmpane.phone.macs", kSecAttrAccount: "macs",
+        ]
+    }
 
     static func load() -> [PairedMac] {
         var query = query

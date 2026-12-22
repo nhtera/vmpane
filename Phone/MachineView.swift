@@ -84,7 +84,9 @@ struct MachineView: View {
                 run(.start(vm: machine.id), machine.state == .suspended ? "Resuming" : "Starting", nil)
             }
             if machine.state == .stopped {
-                Button("Take Snapshot", systemImage: "camera.fill") { run(.snapshot(vm: machine.id), "Taking a snapshot", "Snapshot taken") }
+                Button("Take Snapshot", systemImage: "camera.fill") {
+                    run(.snapshot(vm: machine.id), "Taking a snapshot", "Snapshot taken")
+                }
             }
         case .starting, .suspending, .stopping, .unknown:
             Text("\(machine.state.label)…").foregroundStyle(.secondary)

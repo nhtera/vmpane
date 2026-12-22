@@ -21,7 +21,7 @@ struct SettingsView: View {
                     Button(model.links.isEmpty ? "Connect a Mac" : "Connect Another Mac") { model.pairing = .scan }
                 }
                 Section {
-                    Toggle(isOn: Binding(get: { faceID }, set: setFaceID)) {
+                    Toggle(isOn: Binding(get: { faceID }, set: { setFaceID($0) })) {
                         Text("Face ID to allow")
                         Text("Denying never asks for it")
                     }
@@ -47,8 +47,8 @@ struct SettingsView: View {
     }
 
     /// Turning the check off is itself for the owner only.
-    private func setFaceID(_ on: Bool) {
-        guard !on else {
+    private func setFaceID(_ enabled: Bool) {
+        guard !enabled else {
             faceID = true
             return
         }

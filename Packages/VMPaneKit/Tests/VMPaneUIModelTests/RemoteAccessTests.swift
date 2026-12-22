@@ -67,10 +67,12 @@ private let asked: JSONValue = [
     defer { try? FileManager.default.removeItem(at: fixture.root) }
     let id = try ConfigStore.load(try fixture.ops.create(name: "VM", os: .linux, diskGiB: 8)).id
     await fixture.store.reload()
-    fixture.store.lowMemoryGuard = LowMemoryGuard(memory: { HostMemory(availableBytes: 1 << 20, physicalBytes: 8 << 30) }) { _ in
-        Issue.record("asked at the Mac")
-        return true
-    }
+    fixture.store.lowMemoryGuard = LowMemoryGuard(
+        memory: { HostMemory(availableBytes: 1 << 20, physicalBytes: 8 << 30) },
+        confirm: { _ in
+            Issue.record("asked at the Mac")
+            return true
+        })
     await #expect(throws: RemoteError.self) { try await access(fixture.store).perform(.start(vm: id), phone: "iPhone") }
     #expect(links.calls.isEmpty)
 }

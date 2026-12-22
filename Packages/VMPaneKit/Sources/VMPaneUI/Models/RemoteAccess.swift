@@ -17,7 +17,9 @@ public final class RemoteAccess {
         public var stop: @MainActor () -> Void
         public var letAct: @MainActor () -> Void
 
-        public init(stopped: @escaping @MainActor () -> Bool, stop: @escaping @MainActor () -> Void, letAct: @escaping @MainActor () -> Void) {
+        public init(
+            stopped: @escaping @MainActor () -> Bool, stop: @escaping @MainActor () -> Void, letAct: @escaping @MainActor () -> Void
+        ) {
             (self.stopped, self.stop, self.letAct) = (stopped, stop, letAct)
         }
     }

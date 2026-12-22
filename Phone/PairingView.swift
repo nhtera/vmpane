@@ -57,7 +57,11 @@ struct PairingView: View {
             Text("Connect to \(offer.macName)?").font(.title.bold())
             Text("Continue only if you just scanned the code on your own Mac.").foregroundStyle(.secondary)
             Spacer()
-            Button { pair(offer) } label: { Text("Connect").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large)
+            Button {
+                pair(offer)
+            } label: {
+                Text("Connect").frame(maxWidth: .infinity)
+            }.buttonStyle(.borderedProminent).controlSize(.large)
         case .connecting(let offer):
             ProgressView("Connecting to \(offer.macName)…")
         case .compare(let offer, let code):
@@ -66,8 +70,10 @@ struct PairingView: View {
             Text(code).font(.system(size: 48, weight: .semibold, design: .monospaced))
                 .minimumScaleFactor(0.5).lineLimit(1)
                 .accessibilityLabel(code.map(String.init).joined(separator: " "))
-            Text("If it is, choose Allow This iPhone on the Mac. If the numbers differ, another device is answering: cancel and scan again.")
-                .foregroundStyle(.secondary)
+            Text(
+                "If it is, choose Allow This iPhone on the Mac. If the numbers differ, another device is answering: cancel and scan again."
+            )
+            .foregroundStyle(.secondary)
             Spacer()
             ProgressView("Waiting for your Mac…")
         case .failed(let why):

@@ -40,7 +40,8 @@ struct PhonePreferences: View {
         .formStyle(.grouped)
         .sheet(isPresented: $pairing) { PairPhoneSheet(access: access) }
         .confirmationDialog(
-            "Remove \(removing?.name ?? "this iPhone")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            "Remove \(removing?.name ?? "this iPhone")?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             presenting: removing
         ) { phone in
             Button("Remove", role: .destructive) { access.remove(phone.id) }
@@ -91,8 +92,11 @@ private struct PairPhoneSheet: View {
             Text("Does \(ask.name) show this number?").font(.headline)
             Text(ask.code).font(.system(.largeTitle, design: .monospaced).weight(.semibold))
                 .accessibilityLabel(ask.code.map(String.init).joined(separator: " "))
-            Text("It will see your VMs' screens, start and shut them down, and answer AI agents' requests for you. If the numbers differ, deny it.")
-                .font(.callout).foregroundStyle(.secondary)
+            Text(
+                "It will see your VMs' screens, start and shut them down, and answer AI agents' requests for you. "
+                    + "If the numbers differ, deny it."
+            )
+            .font(.callout).foregroundStyle(.secondary)
             HStack {
                 Button("Deny", role: .cancel) {
                     access.answerPairing(ask.id, allow: false)
@@ -110,8 +114,11 @@ private struct PairPhoneSheet: View {
             Image(decorative: code, scale: 1).interpolation(.none).resizable().scaledToFit().frame(width: 240, height: 240)
                 .padding(12).background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityElement().accessibilityLabel("Pairing code").accessibilityAddTraits(.isImage)
-            Text("In VMPane on your iPhone, choose Connect a Mac and point the camera at this code. It works for five minutes, for one iPhone.")
-                .font(.callout).foregroundStyle(.secondary)
+            Text(
+                "In VMPane on your iPhone, choose Connect a Mac and point the camera at this code. "
+                    + "It works for five minutes, for one iPhone."
+            )
+            .font(.callout).foregroundStyle(.secondary)
         } else if let problem = access.status.problem {
             Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         } else if access.status.offerExpires == nil, before != nil, access.status.enabled {

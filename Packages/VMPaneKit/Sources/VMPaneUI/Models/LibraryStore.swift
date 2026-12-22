@@ -281,6 +281,26 @@ public final class LibraryStore {
         if state == nil || state == .stopped { rows[index].suspended = VMBundle.isSuspended(rows[index].bundleURL) }
     }
 
+    /// A launched helper takes a moment to listen: attach once it does (up to 10 s). Returns the VM's id, which is
+    /// new when its helper found it to be a copy (e.g. duplicated in Finder): the row is then found again by its bundle.
+    private func attachWhenUp(_ id: UUID, bundle: URL) async throws -> UUID {
+        var id = id
+        for attempt in 1...50 {
+            if watches[id] == nil { attach(id) }
+            try await Task.sleep(for: .milliseconds(200))
+            if row(id)?.state != nil { return id }
+            guard attempt % 5 == 0 else { continue }
+            await reload()
+            if let found = rows.first(where: { VMBundle.samePlace($0.bundleURL.path, bundle.path) })?.id, found != id {
+                if selection == id { selection = found }
+                id = found
+            }
+        }
+        throw RPCError(.backendUnavailable, "the VM's helper did not start")
+    }
+}
+
+extension LibraryStore {
     /// Low memory is asked about here, at the Mac; a person elsewhere (`RemoteAccess`) is refused with the reason.
     func run(_ action: Action, on id: UUID, atThisMac: Bool = true) async throws {
         guard let row = row(id) else { return }
@@ -319,26 +339,6 @@ public final class LibraryStore {
         }
     }
 
-    /// A launched helper takes a moment to listen: attach once it does (up to 10 s). Returns the VM's id, which is
-    /// new when its helper found it to be a copy (e.g. duplicated in Finder): the row is then found again by its bundle.
-    private func attachWhenUp(_ id: UUID, bundle: URL) async throws -> UUID {
-        var id = id
-        for attempt in 1...50 {
-            if watches[id] == nil { attach(id) }
-            try await Task.sleep(for: .milliseconds(200))
-            if row(id)?.state != nil { return id }
-            guard attempt % 5 == 0 else { continue }
-            await reload()
-            if let found = rows.first(where: { VMBundle.samePlace($0.bundleURL.path, bundle.path) })?.id, found != id {
-                if selection == id { selection = found }
-                id = found
-            }
-        }
-        throw RPCError(.backendUnavailable, "the VM's helper did not start")
-    }
-}
-
-extension LibraryStore {
     /// Whether to start `row`: its memory fits in what the Mac has, or the person said to go ahead.
     fileprivate func hasMemoryToStart(_ row: Row, _ lowMemoryGuard: LowMemoryGuard) async -> Bool {
         let url = row.bundleURL
