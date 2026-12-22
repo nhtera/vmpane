@@ -216,6 +216,11 @@ private func agentSnapshots(_ helper: Harness) async throws -> [JSONValue] {
     await helper.controller.setConfirmationPresenter({ await person.answer($0) }, dismiss: {})
     await #expect(throws: RPCError.self) { try await agent.call("vm.snapshot.delete", params: deleting) }
     #expect(await person.asked.last?.title.contains("claude-code") == true)
+    #expect(await person.asked.last?.title.contains("wants to delete a snapshot of") == true)
+    await #expect(throws: RPCError.self) { try await agent.call("vm.stop", params: ["mode": "force"]) }
+    #expect(await person.asked.last?.title.contains("wants to force") == true, "words, not the method's name")
+    await #expect(throws: RPCError.self) { try await agent.call("vm.stop") }
+    #expect(await person.asked.last?.title.contains("wants to shut down") == true)
     await person.allow()
     do {
         _ = try await agent.call("vm.snapshot.delete", params: deleting)
