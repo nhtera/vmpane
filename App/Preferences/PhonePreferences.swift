@@ -20,7 +20,9 @@ struct PhonePreferences: View {
             } footer: {
                 Text(
                     "See your VMs and answer AI agents' requests in VMPane for iPhone. It connects straight to this Mac "
-                        + "while VMPane is open: on the same network, or anywhere through your own VPN, such as Tailscale.")
+                        + "while VMPane is open: on the same network, or anywhere through your own VPN, such as Tailscale."
+                )
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
             Section("Your iPhones") {
                 ForEach(status.phones) { phone in
