@@ -1,17 +1,20 @@
 included:
   - App
+  - Phone
   - VMHelper
   - CLI
   - UITests
   - Packages/VMPaneKit/Sources
   - Packages/VMPaneKit/Tests
   - Packages/VMPaneSpice/Sources/VMPaneSpice
+  - Packages/VMPaneRemote/Sources
 excluded:
   - build
   - spikes
   - agent
   - Packages/VMPaneKit/.build
   - Packages/VMPaneSpice/.build
+  - Packages/VMPaneRemote/.build
 opt_in_rules:
   - force_unwrapping
   - empty_count

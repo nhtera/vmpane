@@ -35,7 +35,7 @@ private func runningAtControl(_ policy: JSONValue = "control") async throws -> H
     // Ten seconds later it is no longer acting.
     #expect(await helper.controller.agentActivity(now: Date().addingTimeInterval(11))["acting"] == false)
     // Only the app reads it or acts on it: an agent cannot resume itself.
-    for method in ["vm.agent.activity", "vm.agent.takeOver", "vm.agent.resume", "vm.agent.stop"] {
+    for method in ["vm.agent.activity", "vm.agent.takeOver", "vm.agent.resume", "vm.agent.stop", "vm.agent.question"] {
         await #expect(throws: RPCError.self, "\(method)") { try await helper.client.call(method) }
     }
     await helper.tearDown()
@@ -86,6 +86,39 @@ private func refusal(_ client: UDSClient, _ method: String, _ params: JSONValue 
     _ = await helper.controller.agentActivityRequest(ControlMethod.vmAgentTakeOver.rawValue)
     let error = await asking.value
     #expect(error?.code == ControlErrorCode.takenOver.rawValue, "\(String(describing: error))")
+    await helper.tearDown()
+}
+
+/// The app answers an agent's question from elsewhere (the person's iPhone): the first answer counts, once, and the
+/// window's question closes.
+@Test(arguments: [true, false]) func theAppAnswersAQuestion(_ allow: Bool) async throws {
+    let helper = try await runningAtControl("admin")
+    let (closed, close) = AsyncStream.makeStream(of: Void.self)
+    await helper.controller.setConfirmationPresenter(
+        { _ in
+            try? await Task.sleep(for: .seconds(30))
+            return !allow
+        }, dismiss: { close.yield() })
+    #expect(await helper.controller.agentQuestion() == [:])
+    let asking = Task { await refusal(helper.client, "vm.snapshot.delete", ["id": .string(UUID().uuidString)]) }
+    var question: JSONValue?
+    for _ in 0..<200 where question == nil {
+        try await Task.sleep(for: .milliseconds(20))
+        question = await helper.controller.agentQuestion()["question"]
+    }
+    let id = try #require(question?["id"])
+    #expect(question?["title"]?.stringValue?.contains("claude-code") == true)
+    // Another question's answer changes nothing, and an agent cannot answer for the person.
+    let wrong = await helper.controller.answerQuestion(["id": .string(UUID().uuidString), "allow": true])
+    #expect(throws: RPCError.self) { try wrong.get() }
+    #expect(await refusal(helper.client, "vm.agent.answer", ["id": id, "allow": true])?.code == ControlErrorCode.policyDenied.rawValue)
+    let answer = await helper.controller.answerQuestion(["id": id, "allow": .bool(allow)])
+    #expect(throws: Never.self) { try answer.get() }
+    let error = await asking.value
+    #expect((error?.code == ControlErrorCode.policyDenied.rawValue) == !allow, "\(String(describing: error))")
+    var closes = closed.makeAsyncIterator()
+    #expect(await closes.next() != nil)
+    #expect(await helper.controller.agentQuestion() == [:])
     await helper.tearDown()
 }
 

@@ -103,22 +103,85 @@ extension HelperController {
         guard !killSwitchEngaged, !activity.takenOver else { return false }
         confirming = true
         defer { confirming = false }
-        // The person's answer, or nil at the timeout: whichever comes first.
-        let (answers, answer) = AsyncStream.makeStream(of: Bool?.self, bufferingPolicy: .bufferingNewest(2))
-        let asking = Task { answer.yield(await presenter(question)) }
+        // The person's answer in the window (`here`) or through the app, or nil at the timeout: whichever comes first.
+        let (answers, answer) = AsyncStream.makeStream(of: Answer.self)
+        let asking = Task { answer.yield(Answer(allowed: await presenter(question), here: true)) }
         let timeout = confirmationTimeout
+        openQuestion = OpenQuestion(
+            request: question, expires: Date().addingTimeInterval(timeout / .seconds(1)),
+            answer: { answer.yield(Answer(allowed: $0, here: false)) })
+        broadcastAgentQuestion()
+        defer {
+            openQuestion = nil
+            broadcastAgentQuestion()
+        }
         let timing = Task {
             try? await Task.sleep(for: timeout)
-            answer.yield(nil)
+            answer.yield(Answer(allowed: nil, here: false))
         }
         var first = answers.makeAsyncIterator()
-        let given = await first.next() ?? nil
+        let given = await first.next()
         timing.cancel()
         answer.finish()
-        if given == nil {
+        if given?.here != true {
             asking.cancel()
             await confirmationDismiss?()
         }
-        return given ?? false
+        return given?.allowed ?? false
+    }
+
+    private struct Answer: Sendable {
+        /// nil: nobody answered in time.
+        let allowed: Bool?
+        /// Given in the VM's window, which has closed the question itself.
+        let here: Bool
+    }
+
+    // MARK: - Answering through the app
+
+    /// A question nobody has answered yet.
+    struct OpenQuestion: Sendable {
+        let id = UUID()
+        let request: ConfirmationRequest
+        let expires: Date
+        let answer: @Sendable (Bool) -> Void
+    }
+
+    private struct AnswerParams: Decodable {
+        var id: UUID
+        var allow: Bool
+    }
+
+    /// `vm.agent.question`: the question on screen now, if any.
+    func agentQuestion() -> JSONValue {
+        guard let open = openQuestion else { return [:] }
+        return [
+            "question": [
+                "id": .string(open.id.uuidString), "title": .string(open.request.title), "detail": .string(open.request.detail),
+                "expiresAt": .string(open.expires.formatted(.iso8601)),
+            ]
+        ]
+    }
+
+    /// `vm.agent.answer`: only the question it names, so a late answer never decides the next one.
+    func answerQuestion(_ params: JSONValue?) -> Result<JSONValue, RPCError> {
+        RPCParams.decode(AnswerParams.self, from: params).flatMap { params in
+            guard let open = openQuestion, open.id == params.id else {
+                return .failure(RPCError(.invalidState, "this question was already answered, or its time ran out"))
+            }
+            openQuestion = nil
+            open.answer(params.allow)
+            Self.log.notice("the person answered an agent's question through the app: \(params.allow ? "allowed" : "denied", privacy: .public)")
+            return .success([:])
+        }
+    }
+
+    /// To the app's connections only, as with agents' activity.
+    func broadcastAgentQuestion() {
+        guard let server else { return }
+        let question = agentQuestion()
+        for connection in server.activeConnections where identities[ObjectIdentifier(connection)]?.identity == .ui {
+            connection.notify(topic: "vm", method: ControlNotification.agentQuestion.rawValue, params: question)
+        }
     }
 }

@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "VMPaneMCP", targets: ["VMPaneMCP"]),
         .library(name: "VMPaneUI", targets: ["VMPaneUI"]),
     ],
+    dependencies: [.package(path: "../VMPaneRemote")],
     targets: [
         // Bundle, config, storage, snapshots, backend protocol, policy, audit, launch coordination.
         .target(name: "VMPaneCore"),
@@ -30,8 +31,14 @@ let package = Package(
             resources: [.copy("Install/Resources")]),
         // MCP server: tool registry, stdio transport, client config.
         .target(name: "VMPaneMCP", dependencies: ["VMPaneCore", "VMPaneControl"]),
+        // The Mac's side of the iPhone app: paired iPhones, and the server they connect to.
+        .target(name: "VMPaneGateway", dependencies: ["VMPaneCore", .product(name: "VMPaneRemote", package: "VMPaneRemote")]),
         // Shared SwiftUI views and app/helper view models.
-        .target(name: "VMPaneUI", dependencies: ["VMPaneCore", "VMPaneControl", "VMPaneHost"]),
+        .target(
+            name: "VMPaneUI",
+            dependencies: [
+                "VMPaneCore", "VMPaneControl", "VMPaneHost", "VMPaneGateway", .product(name: "VMPaneRemote", package: "VMPaneRemote"),
+            ]),
 
         .testTarget(name: "VMPaneCoreTests", dependencies: ["VMPaneCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "VMPaneControlTests", dependencies: ["VMPaneControl"]),
@@ -39,7 +46,10 @@ let package = Package(
         .testTarget(name: "VMPaneQEMUTests", dependencies: ["VMPaneQEMU"], exclude: ["Golden", "Fixtures"]),
         .testTarget(name: "VMPaneHostTests", dependencies: ["VMPaneHost"], exclude: ["Install/Golden", "Fixtures"]),
         .testTarget(name: "VMPaneMCPTests", dependencies: ["VMPaneMCP"]),
-        .testTarget(name: "VMPaneUIModelTests", dependencies: ["VMPaneUI"]),
+        .testTarget(
+            name: "VMPaneGatewayTests",
+            dependencies: ["VMPaneGateway", .product(name: "VMPaneRemote", package: "VMPaneRemote")]),
+        .testTarget(name: "VMPaneUIModelTests", dependencies: ["VMPaneUI", .product(name: "VMPaneRemote", package: "VMPaneRemote")]),
     ],
     swiftLanguageModes: [.v6]
 )

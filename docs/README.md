@@ -46,5 +46,5 @@ are the site's navigation, in order. A file not listed here is not published.
 ## Repository files (not published)
 
 These stay on GitHub: [Releasing](release.md), [release checklist](release-checklist.md),
-[development](development.md), [control protocol](control-protocol.md), [agent protocol](agent-protocol.md),
+[development](development.md), [control protocol](control-protocol.md), [remote protocol](remote-protocol.md), [agent protocol](agent-protocol.md),
 [live capabilities](live-capabilities.md) and the [design decisions](adr/).

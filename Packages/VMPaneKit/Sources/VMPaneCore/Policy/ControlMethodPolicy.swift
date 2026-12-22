@@ -73,6 +73,8 @@ public enum ControlMethodPolicy {
         "vm.agent.takeOver": .uiOnly,
         "vm.agent.resume": .uiOnly,
         "vm.agent.stop": .uiOnly,
+        "vm.agent.question": .uiOnly,
+        "vm.agent.answer": .uiOnly,
         "vm.display.show": .level(.control),
         "vm.install.cancel": .uiOnly,
         "vm.tools.update": .uiOnly,

@@ -28,6 +28,8 @@ public enum ControlMethod: String, CaseIterable, Sendable {
     case vmAgentTakeOver = "vm.agent.takeOver"
     case vmAgentResume = "vm.agent.resume"
     case vmAgentStop = "vm.agent.stop"
+    case vmAgentQuestion = "vm.agent.question"
+    case vmAgentAnswer = "vm.agent.answer"
     case vmDisplayShow = "vm.display.show"
     case vmInstallCancel = "vm.install.cancel"
     case vmToolsUpdate = "vm.tools.update"
@@ -69,6 +71,8 @@ public enum ControlNotification: String, CaseIterable, Sendable {
     case screenAccessibilityNeeded = "screen.accessibilityNeeded"
     /// What AI agents are doing on the VM changed (`vm.agent.activity`'s result), on the `vm` topic.
     case agentActivity = "agent.activity"
+    /// The question about an agent's request on screen now changed (`vm.agent.question`'s result), on the `vm` topic.
+    case agentQuestion = "agent.question"
     /// The guest tools' automatic update: `state` updating, updated or failed, `version`, `message`; `agent` topic.
     case agentToolsUpdate = "agent.toolsUpdate"
 }

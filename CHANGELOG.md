@@ -17,6 +17,10 @@ the Dock, and suspends itself when no app is open.
   follows the window in front. Windows' lock screen and UAC prompts show in a "Windows needs you" window; Show
   Windows Desktop shows the rest. The VM suspends after 15 minutes with no app open, giving back its free memory
   first. See [Windows apps on your Mac](docs/seamless.md).
+- **VMPane for iPhone** (built from source for now: the `VMPanePhone` scheme): see your Macs' VMs and their screens, start,
+  suspend, shut down and snapshot them, answer AI agents' requests with Face ID, take over from an agent or stop them
+  all. Pair it with the QR code in Settings › iPhone. It connects straight to your Mac while VMPane is open, on the same
+  network or through your own VPN, such as Tailscale; there is no server in between.
 - `vmpane apps list|launch|open` and the read-only MCP tool `vm_apps`.
 - In seamless mode Windows' notification area (its system tray) is a menu in the Mac's menu bar: choose an icon to click
   it, hold ⌥ for its menu.
