@@ -63,9 +63,11 @@ extension HelperController {
     }
 
     /// `vm.agent.activity`: who acts, at what level, what it is doing and did last, and whether the person took over.
-    func agentActivity(now: Date = Date()) -> JSONValue {
+    /// `runsCommand`: an agent's command still runs, so it is acting however long ago it asked.
+    func agentActivity(now: Date = Date(), runsCommand: Bool = false) -> JSONValue {
         let last = activity.recent.first
-        let acting = last.map { now.timeIntervalSince($0.when) < AgentActivityState.acting } ?? false
+        let recently = last.map { now.timeIntervalSince($0.when) < AgentActivityState.acting } ?? false
+        let acting = recently || runsCommand
         var result: [String: JSONValue] = [
             "acting": .bool(acting && !activity.takenOver && !killSwitchEngaged), "takenOver": .bool(activity.takenOver),
             "stopped": .bool(killSwitchEngaged), "level": .string(effectivePolicy().level.rawValue),
@@ -79,22 +81,22 @@ extension HelperController {
         ]
         if let last {
             result["client"] = .string(last.client)
-            result["current"] = .string(Self.describe(last.method))
+            result["current"] = .string(Self.describe(recently || !runsCommand ? last.method : ControlMethod.agentExec.rawValue))
         }
         return .object(result)
     }
 
     /// To the app's connections only: an agent does not learn what other agents do (as with the query, uiOnly).
-    func broadcastAgentActivity() {
+    func broadcastAgentActivity(runsCommand: Bool = false) {
         guard let server else { return }
-        let activity = agentActivity()
+        let activity = agentActivity(runsCommand: runsCommand)
         for connection in server.activeConnections where identities[ObjectIdentifier(connection)]?.identity == .ui {
             connection.notify(topic: "vm", method: ControlNotification.agentActivity.rawValue, params: activity)
         }
     }
 
     /// `vm.agent.takeOver`, `vm.agent.resume`, `vm.agent.stop` (the app only) and `vm.agent.activity`.
-    func agentActivityRequest(_ method: String) async -> Result<JSONValue, RPCError> {
+    func agentActivityRequest(_ method: String, now: Date = Date()) async -> Result<JSONValue, RPCError> {
         switch ControlMethod(rawValue: method) {
         case .vmAgentTakeOver?:
             activity.takenOver = true  // a batch or typing under way stops at its next piece (`agentInputStopped`)
@@ -113,8 +115,9 @@ extension HelperController {
         default:
             break
         }
-        broadcastAgentActivity()
-        return .success(agentActivity())
+        let runsCommand = await agentExecs.runsAgentCommands
+        broadcastAgentActivity(runsCommand: runsCommand)
+        return .success(agentActivity(now: now, runsCommand: runsCommand))
     }
 
     /// The HUD's words for what a request does.
