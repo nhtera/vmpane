@@ -30,6 +30,11 @@ the Dock, and suspends itself when no app is open.
   clicking one brings its app forward.
 
 ### Fixed
+- A Linux VM made from a cloud image lost its memory when it was suspended in the session it was first started in:
+  Resume started it afresh. It now carries on where it was.
+- An agent's command that asks you first failed for the agent after 30 seconds, while the question stayed open for a
+  minute, and a later yes still ran it. The agent now waits for your answer.
+- An agent was shown as idle ten seconds after it started a command that was still running.
 - In seamless mode, text typed with a Mac input method (Vietnamese Telex) reached Windows 11's Notepad as spaces after
   the first Vietnamese word. The guest tools now type every character a key of Windows' keyboard layout makes with
   that key, and only the others as Unicode characters.
