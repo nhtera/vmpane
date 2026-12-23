@@ -35,8 +35,12 @@ struct MachineView: View {
             } footer: {
                 HStack {
                     StateDot(state: machine.state)
-                    Text("· \(link.name)")
-                    if let working { Text("· \(working)…") } else if let done { Text("· \(done)") }
+                    // What was just asked for matters more than which Mac: a long Mac name gives way.
+                    Text("· \(link.name)").lineLimit(1).truncationMode(.middle)
+                    Group {
+                        if let working { Text("· \(working)…") } else if let done { Text("· \(done)") }
+                    }
+                    .lineLimit(1).layoutPriority(1)
                 }
                 .font(.subheadline).foregroundStyle(Color.secondary)
             }
@@ -58,22 +62,6 @@ struct MachineView: View {
         }
         .navigationTitle(machine.name)
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            confirm == .shutDown ? "Shut down \(machine.name)?" : "Stop agents in \(machine.name)?",
-            isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible, presenting: confirm
-        ) { confirm in
-            switch confirm {
-            case .shutDown:
-                Button("Shut Down", role: .destructive) { run(.shutDown(vm: machine.id), "Shutting down", "Shut down") }
-            case .stopAgent:
-                Button("Stop", role: .destructive) { run(.stopAgents(vm: machine.id), "Stopping agents", "Agents stopped") }
-            }
-        } message: { confirm in
-            switch confirm {
-            case .shutDown: Text("Unsaved work may be lost.")
-            case .stopAgent: Text("Their commands, apps and file copies in it end now. They stay out until you resume them.")
-            }
-        }
     }
 
     @ViewBuilder private func power(_ machine: RemoteMachine) -> some View {
@@ -88,6 +76,12 @@ struct MachineView: View {
                 confirm = .shutDown
             } label: {
                 redLabel("Shut Down", "power")
+            }
+            // On the button itself: iOS 26 shows the question beside what it belongs to.
+            .confirmationDialog("Shut down \(machine.name)?", isPresented: asking(.shutDown), titleVisibility: .visible) {
+                Button("Shut Down", role: .destructive) { run(.shutDown(vm: machine.id), "Shutting down", "Shut down") }
+            } message: {
+                Text("Unsaved work may be lost.")
             }
         case .stopped, .suspended, .error:
             Button(machine.state == .suspended ? "Resume" : "Start", systemImage: "play.fill") {
@@ -131,6 +125,11 @@ struct MachineView: View {
                     } label: {
                         redLabel("Stop Agent", "stop.fill")
                     }
+                    .confirmationDialog("Stop agents in \(machine.name)?", isPresented: asking(.stopAgent), titleVisibility: .visible) {
+                        Button("Stop", role: .destructive) { run(.stopAgents(vm: machine.id), "Stopping agents", "Agents stopped") }
+                    } message: {
+                        Text("Their commands, apps and file copies in it end now. They stay out until you resume them.")
+                    }
                 }
             }
             .opacity(link.isConnected ? 1 : 0.4)
@@ -138,6 +137,10 @@ struct MachineView: View {
             Text(agent.name).textCase(nil)
         }
         .disabled(!link.isConnected)
+    }
+
+    private func asking(_ what: Confirm) -> Binding<Bool> {
+        Binding(get: { confirm == what }, set: { if !$0 { confirm = nil } })
     }
 
     /// A destructive button's role colours only its words in a list.
