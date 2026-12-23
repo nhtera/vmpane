@@ -81,7 +81,7 @@ enum GuestTools {
     static func openOnDesktop(_ access: VMAccess, vm: String, params: [String: JSONValue]) async throws -> ToolResult {
         var params = params
         params["desktop"] = true
-        let started = try await access.call(vm, .agentExec, .object(params))
+        let started = try await access.call(vm, .agentExec, .object(params), timeout: UDSClient.whenAsked)
         // A helper from before desktop launches runs it as a plain command instead.
         guard started["launched"] == true else {
             throw ToolFailure("this VM's helper is older than desktop apps: restart the VM to use desktop: true")
@@ -104,7 +104,7 @@ enum GuestTools {
     /// Starts the command on its own connection and collects its output until it exits.
     static func run(_ client: UDSClient, params: JSONValue, context: ToolContext) async throws -> Outcome {
         let notes = client.notifications
-        let started = try await client.call(ControlMethod.agentExec.rawValue, params: params)
+        let started = try await client.call(ControlMethod.agentExec.rawValue, params: params, timeout: UDSClient.whenAsked)
         guard let execId = started["execId"]?.intValue else { throw ToolFailure("the VM did not start the command") }
         var outcome = Outcome()
         var stdout = Data()
