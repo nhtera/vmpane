@@ -212,6 +212,57 @@ private func auditText(_ helper: Harness) -> String {
     await helper.tearDown()
 }
 
+/// An agent whose command still runs is acting, however long ago it asked for it; not once the command is over.
+@Test func anAgentActsWhileItsCommandRuns() async throws {
+    let helper = try await Harness.make()
+    _ = try await helper.client.call(
+        "vm.settings.apply", params: ["patch": ["mcp": ["policy": "exec", "confirmExec": false, "autoSnapshot": false]]])
+    #expect(try await helper.client.call("vm.start", params: ["headless": true])["state"] == "running")
+    let (agent, hostFD) = try FakeAgent.pair()
+    helper.backend.connectAgent(hostFD)
+    try agent.hello(caps: ["exec"])
+    _ = await agent.nextMessage()
+    let answering = Task.detached {
+        var execs: Int64 = 0  // the helper's own (its shares' mount) come first
+        while let message = await agent.nextMessage(within: 30) {
+            guard case .request(let request) = message, let id = request.id else { continue }
+            var result: JSONValue = [:]
+            if request.method == AgentMethod.execStart {
+                execs += 1
+                let id = request.params?["argv"] == ["make"] ? 77 : execs
+                result = ["execId": .int(id), "stdout": .int(id * 4), "stderr": .int(id * 4 + 2)]
+            }
+            try? agent.send(.response(RPCResponse(id: id, result: result)))
+        }
+    }
+    defer { answering.cancel() }
+    try await Task.sleep(for: .milliseconds(200))
+    await helper.controller.setClassifier(strangers)
+    let byAgent = try UDSClient.connect(to: await helper.controller.prepared.runFiles.socketURL)
+    defer { byAgent.close() }
+    _ = try await byAgent.call("agent.exec", params: ["argv": ["make"]])
+    _ = try await byAgent.call("vm.info")
+    func aMinuteLater() async throws -> JSONValue {
+        try await helper.controller.agentActivityRequest("vm.agent.activity", now: Date().addingTimeInterval(60)).get()
+    }
+    let during = try await aMinuteLater()
+    #expect(during["acting"] == true && during["current"] == "running a command", "\(during)")
+    // Taking over does not end the command, but the person acts now.
+    _ = await helper.controller.agentActivityRequest("vm.agent.takeOver")
+    #expect(try await aMinuteLater()["acting"] == false)
+    _ = await helper.controller.agentActivityRequest("vm.agent.resume")
+    #expect(try await aMinuteLater()["acting"] == true)
+    for stream: UInt32 in [308, 310] { try agent.send(.end(stream: stream, status: .ok)) }
+    try agent.send(.request(RPCRequest(id: nil, method: AgentMethod.execExited, params: ["execId": 77, "code": 0])))
+    var over = false
+    for _ in 0..<200 where !over {
+        over = try await aMinuteLater()["acting"] == false
+        if !over { try await Task.sleep(for: .milliseconds(20)) }
+    }
+    #expect(over, "still acting after its command was over")
+    await helper.tearDown()
+}
+
 extension Result {
     fileprivate var failure: Failure? {
         if case .failure(let error) = self { return error }

@@ -88,6 +88,9 @@ actor AgentExecs {
     /// Whether a caller's command (not an app on the desktop) runs in the guest now.
     var runsCommands: Bool { routes.values.contains { $0.owner != nil && !$0.desktop } }
 
+    /// Whether an AI agent's command (not an app on the desktop) runs in the guest now.
+    var runsAgentCommands: Bool { routes.values.contains { $0.byAgent && !$0.desktop } }
+
     /// A command the helper ran for itself.
     struct Finished: Sendable {
         /// Nil when the agent went away first.
