@@ -29,7 +29,8 @@ struct Exec: AsyncParsableCommand {
             if let cwd { params["cwd"] = .string(cwd) }
             if let timeout { params["timeoutMs"] = .int(Int64(timeout) * 1000) }
             let notes = session.client.notifications
-            let started = try await session.client.call(ControlMethod.agentExec.rawValue, params: .object(params))
+            let started = try await session.client.call(
+                ControlMethod.agentExec.rawValue, params: .object(params), timeout: UDSClient.whenAsked)
             guard let execId = started["execId"]?.intValue else { throw RPCError(.internalError, "the helper gave no exec id") }
             if pipedInput { Task { await feedStdin(session.client, execId: execId) } }
             try await relay(notes, execId: execId)

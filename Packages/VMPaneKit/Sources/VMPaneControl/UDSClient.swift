@@ -54,6 +54,10 @@ public final class UDSClient: @unchecked Sendable {
         source.resume()
     }
 
+    /// For a call the person may be asked about first (a minute to answer, and other agents' questions before it):
+    /// giving up sooner would tell the agent it failed while a later yes still does it.
+    public static let whenAsked: Duration = .seconds(240)
+
     /// Calls `method` and returns its result; throws `RPCError` for error responses.
     public func call(_ method: String, params: JSONValue? = nil, timeout: Duration = .seconds(30)) async throws -> JSONValue {
         let response = try await send(method, params: params, timeout: timeout)

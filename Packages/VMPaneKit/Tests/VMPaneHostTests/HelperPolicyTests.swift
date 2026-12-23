@@ -205,6 +205,7 @@ private func agentSnapshots(_ helper: Harness) async throws -> [JSONValue] {
     let agent = try UDSClient.connect(to: socket)
     defer { agent.close() }
     try await hello(agent, session: "s1")
+    #expect(await UDSClient.whenAsked > helper.controller.confirmationTimeout, "an agent that gave up first would not see its command run")
     let deleting: JSONValue = ["id": .string(UUID().uuidString)]
     do {
         _ = try await agent.call("vm.snapshot.delete", params: deleting)
