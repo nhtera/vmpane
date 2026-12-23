@@ -48,10 +48,14 @@ private let image = ImageCatalog.Image(
     // Until the guest tools run, the seed stays.
     #expect(CloudImageInstall.finished(config, bundle: bundle) == nil && !CloudImageInstall.isUsed(bundle))
     // They ran: its data goes at once, its ISO becomes a placeholder the running VM can keep (the config is untouched).
+    let seedSize = try URL(fileURLWithPath: seed.path).resourceValues(forKeys: [.fileSizeKey]).fileSize
     try CloudImageInstall.consume(bundle)
     #expect(CloudImageInstall.isUsed(bundle))
     #expect(!FileManager.default.fileExists(atPath: bundle.installDirectory.appendingPathComponent("cidata").path))
     #expect(try Data(contentsOf: URL(fileURLWithPath: seed.path)).allSatisfy { $0 == 0 }, "nothing of the seed left")
+    #expect(
+        try URL(fileURLWithPath: seed.path).resourceValues(forKeys: [.fileSizeKey]).fileSize == seedSize,
+        "a disk of another size would make a restore of saved memory fail")
     // The VM stopped: the device leaves the config, the placeholder goes.
     let done = try #require(CloudImageInstall.finished(config, bundle: bundle))
     #expect(done.install == nil && !done.removable.contains { $0.id == "cidata" })
