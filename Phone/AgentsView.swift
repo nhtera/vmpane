@@ -39,6 +39,13 @@ struct AgentsView: View {
                             Button("Let AI Agents Act Again") { Task { await model.setAgentsStopped(false) } }
                         } else {
                             Button("Stop All AI Agents", role: .destructive) { confirmStop = true }
+                                .confirmationDialog("Stop all AI agents?", isPresented: $confirmStop, titleVisibility: .visible) {
+                                    Button("Stop All", role: .destructive) { Task { await model.setAgentsStopped(true) } }
+                                } message: {
+                                    Text(
+                                        "Everything they are doing on your connected Macs ends now. "
+                                            + "They stay stopped until you let them act again.")
+                                }
                         }
                     }
                 }
@@ -57,11 +64,6 @@ struct AgentsView: View {
             }
             .navigationTitle("Agents")
             .navigationDestination(for: MachinePlace.self) { MachineView(place: $0) }
-            .confirmationDialog("Stop all AI agents?", isPresented: $confirmStop, titleVisibility: .visible) {
-                Button("Stop All", role: .destructive) { Task { await model.setAgentsStopped(true) } }
-            } message: {
-                Text("Everything they are doing on your connected Macs ends now. They stay stopped until you let them act again.")
-            }
         }
     }
 

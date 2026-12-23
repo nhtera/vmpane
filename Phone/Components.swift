@@ -36,10 +36,11 @@ struct StateDot: View {
     var body: some View {
         HStack(spacing: 4) {
             Circle().fill(state.color).frame(width: 7, height: 7)
-            Text(state.label).foregroundStyle(Color.secondary)
+            Text(state.label).foregroundStyle(Color.secondary).lineLimit(1)
         }
         .font(.subheadline)
         .accessibilityElement(children: .combine)
+        .layoutPriority(1)
     }
 }
 
@@ -65,6 +66,8 @@ struct ScreenPicture: View {
             Rectangle().fill(.black)
             if let picture = link.pictures[machine.id] {
                 Image(uiImage: picture).resizable().scaledToFit().opacity(machine.state.isOn ? 1 : 0.45)
+                    // The rounded corners would cover what is in the guest screen's own corners.
+                    .padding(maxEdge > 400 ? 8 : 0)
             } else {
                 Image(systemName: "display").font(.title2).foregroundStyle(.gray)
             }
@@ -88,7 +91,11 @@ struct ScreenPicture: View {
         }
     }
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: maxEdge > 400 ? 16 : 6, style: .continuous) }
+    private var shape: RoundedRectangle {
+        // A list cuts its rows to its own corners, rounder since iOS 26: the frame follows them.
+        let page: CGFloat = if #available(iOS 26, *) { 26 } else { 16 }
+        return RoundedRectangle(cornerRadius: maxEdge > 400 ? page : 6, style: .continuous)
+    }
 
     private struct Trigger: Equatable {
         let connected: Bool
