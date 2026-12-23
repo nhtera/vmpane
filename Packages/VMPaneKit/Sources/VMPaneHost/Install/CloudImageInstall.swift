@@ -160,12 +160,14 @@ public enum CloudImageInstall {
     /// devices and config stay as they are until it stops (`finished`), and a saved state still resumes.
     public static func consume(_ bundle: VMBundle) throws {
         let iso = CloudInitSeed.iso(of: seedDirectory(in: bundle))
+        let size = UInt64(try iso.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         let placeholder = bundle.installDirectory.appendingPathComponent(".\(seedFolder)-\(UUID().uuidString).iso")
         guard FileManager.default.createFile(atPath: placeholder.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }
         let handle = try FileHandle(forWritingTo: placeholder)
-        try handle.truncate(atOffset: 1 << 20)
+        // The seed's own size: Virtualization restores saved memory only with disks of the size they had.
+        try handle.truncate(atOffset: size)
         try handle.close()
         guard rename(placeholder.path, iso.path) == 0 else {
             unlink(placeholder.path)
