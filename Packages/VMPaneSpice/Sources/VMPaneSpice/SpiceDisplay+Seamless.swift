@@ -1,6 +1,7 @@
 import AppKit
 @preconcurrency import CocoaSpice
 @preconcurrency import CocoaSpiceRenderer
+import IOSurface
 import MetalKit
 import VMPaneQEMU
 import os
@@ -33,6 +34,24 @@ public final class SeamlessCrops {
     /// Windows clicked while covered, waiting for the guest to raise them before they come forward on the Mac.
     var raiseWaiting: Set<UInt64> = []
     var geometry: SeamlessGeometry?
+    /// The frames shared with other processes (one Mac process per Windows app), once asked for.
+    var frameShare: SeamlessFrameShare?
+    /// Whether another process shows the windows (`cropsHidden`).
+    var hidesCrops = false
+    /// The guest's pointer shape changed (for the processes that show the windows).
+    public var onCursor: ((NSCursor?) -> Void)?
+
+    /// Shares every frame of the guest display with other processes from now on: `onSurfaces` names the surfaces
+    /// (IOSurface ids, the display's size), `onFrame` the one holding the newest frame.
+    public func shareFrames(onSurfaces: @escaping ([IOSurfaceRef], CGSize) -> Void, onFrame: @escaping (Int) -> Void) {
+        let share = frameShare ?? SeamlessFrameShare(device: owner.renderer.device, commandQueue: owner.renderer.commandQueue)
+        share.onSurfaces = onSurfaces
+        share.onFrame = onFrame
+        if frameShare == nil {
+            frameShare = share
+            display?.addRenderer(share)
+        }
+    }
     var display: CSDisplay?
     var observers: [NSObjectProtocol] = []
     /// The guest's pointer shape, shown as the Mac pointer over every crop (the guest's own drawing of it is off).
@@ -107,11 +126,13 @@ public final class SeamlessCrops {
     /// The SPICE display (re)appeared: every window draws from it.
     func attach(_ display: CSDisplay) {
         self.display = display
+        if let frameShare { display.addRenderer(frameShare) }
         for crop in crops.values { display.addRenderer(crop.renderer) }
         followCursor(display.cursor)
     }
 
     func detach() {
+        if let frameShare { display?.removeRenderer(frameShare) }
         for crop in crops.values { display?.removeRenderer(crop.renderer) }
         display?.cursor?.isInhibited = false
         cursorShape = nil
@@ -156,7 +177,7 @@ public final class SeamlessCrops {
     }
 
     /// The windows (`windows` top to bottom) that a window above them overlaps.
-    static func covered(_ windows: [SeamlessWindow]) -> Set<UInt64> {
+    public static func covered(_ windows: [SeamlessWindow]) -> Set<UInt64> {
         var above: [CGRect] = []
         var covered: Set<UInt64> = []
         for window in windows where !window.minimized {
@@ -239,6 +260,7 @@ public final class SeamlessCrops {
         window.title = shown.title
         let crop = Crop(window: window, view: view, renderer: renderer, shown: shown)
         setShortcuts(crop)
+        hide(crop)
         place(crop)
         display?.addRenderer(renderer)
         wire(view, window, shown)

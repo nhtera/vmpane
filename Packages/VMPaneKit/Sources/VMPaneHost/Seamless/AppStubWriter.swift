@@ -14,6 +14,21 @@ public struct AppStubWriter: Sendable {
 
     /// Info.plist key holding the Windows app's id (to tell stubs apart).
     static let appIDKey = "VMPaneGuestAppID"
+    /// Info.plist keys of a stub made from the app host template: the link it opens, and that it is one.
+    static let urlKey = "VMPaneGuestAppURL"
+    static let kindKey = "VMPaneStubKind"
+
+    /// The app host (`VMPaneAppHost.app` in VMPane.app), when this process knows where it is: stubs are then copies
+    /// of it, which show their app's windows themselves (one Mac process per Windows app, its own Dock tile and
+    /// ⌘-Tab entry); without it they are AppleScript applets that only open their app.
+    nonisolated(unsafe) public static var hostTemplate: URL?
+    /// The app host this writer copies (`hostTemplate` unless set).
+    public var template: URL? = AppStubWriter.hostTemplate
+
+    /// Whether the stub at `app` is a copy of the app host.
+    public static func isHost(_ app: URL) -> Bool {
+        NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?[kindKey] as? String == "host"
+    }
 
     public init(folder: URL, vmID: UUID) {
         self.folder = folder
@@ -122,10 +137,14 @@ public struct AppStubWriter: Sendable {
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         try? files.removeItem(at: app)
-        let source = files.temporaryDirectory.appendingPathComponent("vmpane-stub-\(UUID().uuidString).applescript")
-        try Data(Self.script(url: target).utf8).write(to: source)
-        defer { try? files.removeItem(at: source) }
-        try Self.run("/usr/bin/osacompile", ["-o", app.path, source.path])
+        if let template, files.fileExists(atPath: template.path) {
+            try files.copyItem(at: template, to: app)
+        } else {
+            let source = files.temporaryDirectory.appendingPathComponent("vmpane-stub-\(UUID().uuidString).applescript")
+            try Data(Self.script(url: target).utf8).write(to: source)
+            defer { try? files.removeItem(at: source) }
+            try Self.run("/usr/bin/osacompile", ["-o", app.path, source.path])
+        }
         let contents = app.appendingPathComponent("Contents", isDirectory: true)
         let plistURL = contents.appendingPathComponent("Info.plist")
         var info = (NSDictionary(contentsOf: plistURL) as? [String: Any]) ?? [:]
@@ -135,6 +154,10 @@ public struct AppStubWriter: Sendable {
         info["CFBundleDisplayName"] = bundleName
         info[Self.appIDKey] = id
         info[Self.vmIDKey] = vmID.uuidString
+        if template != nil {
+            info[Self.urlKey] = target.absoluteString
+            info[Self.kindKey] = "host"
+        }
         // Any file: Finder lists the app under Open With (never as the default).
         info["CFBundleDocumentTypes"] = [
             [
@@ -142,6 +165,7 @@ public struct AppStubWriter: Sendable {
                 "LSItemContentTypes": ["public.item"],
             ]
         ]
+        try files.createDirectory(at: contents.appendingPathComponent("Resources", isDirectory: true), withIntermediateDirectories: true)
         if let png, Self.writeIcon(png, to: contents.appendingPathComponent("Resources/applet.icns")) {
             info["CFBundleIconFile"] = "applet"
         }
@@ -169,6 +193,8 @@ public struct AppStubWriter: Sendable {
         public let id: String
         public let name: String
         public let icon: URL?
+        /// The app bundle.
+        public var url: URL?
     }
 
     /// The Mac apps there, by name.
@@ -178,7 +204,7 @@ public struct AppStubWriter: Sendable {
             let name = info?["CFBundleDisplayName"] as? String ?? app.deletingPathExtension().lastPathComponent
             let icon = app.appendingPathComponent("Contents/Resources/applet.icns")
             let custom = info?["CFBundleIconFile"] as? String == "applet" && FileManager.default.fileExists(atPath: icon.path)
-            return Stub(id: id, name: name, icon: custom ? icon : nil)
+            return Stub(id: id, name: name, icon: custom ? icon : nil, url: app)
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }

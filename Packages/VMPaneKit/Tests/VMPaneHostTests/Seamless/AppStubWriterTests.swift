@@ -97,3 +97,25 @@ private func pngIcon() throws -> Data {
     #expect(secondWriter.existing().isEmpty)
     #expect(stray.existing().keys.sorted() == ["Notepad"])
 }
+
+/// With the app host known, a stub is a copy of it that knows its link (it shows its app's windows itself, and opens
+/// its app when the person opens it); without it, stubs stay AppleScript applets.
+@Test func withTheAppHostAStubIsACopyOfIt() throws {
+    let folder = try tempFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let template = folder.appendingPathComponent("Template/VMPaneAppHost.app", isDirectory: true)
+    try FileManager.default.createDirectory(at: template.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
+    try FileManager.default.copyItem(atPath: "/usr/bin/true", toPath: template.appendingPathComponent("Contents/MacOS/VMPaneAppHost").path)
+    let plist: NSDictionary = ["CFBundleExecutable": "VMPaneAppHost", "CFBundlePackageType": "APPL", "CFBundleName": "Windows App"]
+    plist.write(to: template.appendingPathComponent("Contents/Info.plist"), atomically: true)
+    let vm = UUID()
+    var writer = AppStubWriter(folder: folder.appendingPathComponent("Apps", isDirectory: true), vmID: vm)
+    writer.template = template
+    let app = try writer.write(id: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", name: "Calculator", png: try pngIcon())
+    #expect(AppStubWriter.isHost(app))
+    let info = try #require(NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")))
+    #expect(info["CFBundleExecutable"] as? String == "VMPaneAppHost")
+    #expect(info["CFBundleDisplayName"] as? String == "Calculator")
+    #expect(info["VMPaneGuestAppURL"] as? String == "vmpane://open?vm=\(vm.uuidString)&app=Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")
+    #expect(writer.stubs().first?.url?.resolvingSymlinksInPath() == app.resolvingSymlinksInPath())
+}

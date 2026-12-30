@@ -145,7 +145,9 @@ extension HelperController {
         else { return }
         let writer = appStubWriter()
         let have = writer.existing()
-        for app in list.apps where have[app.id] == nil {
+        // New apps, and stubs older than the app host (AppleScript applets) once it is there.
+        let renew = AppStubWriter.hostTemplate != nil
+        for app in list.apps where have[app.id].map({ renew && !AppStubWriter.isHost($0) }) ?? true {
             var png: Data?
             for size in [256, 128] where png == nil {
                 let params: JSONValue = .object(["id": .string(app.id), "size": .int(Int64(size))])

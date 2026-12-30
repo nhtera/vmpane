@@ -79,6 +79,7 @@ extension HelperDelegate {
                     guard display.isSeamless else { return display.window.orderOut(nil) }
                     self?.seamlessDesktopReason = nil
                     display.showDesktop(false, title: config.name)
+                    self?.desktopHidden()
                 },
                 onlyHides: { display.isSeamless })
         }

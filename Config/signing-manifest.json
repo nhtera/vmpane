@@ -9,6 +9,8 @@
     { "path": "Contents/Helpers/VMPaneVM.app/Contents/MacOS/*.dylib", "identifier": null, "entitlements": null, "optional": true },
     { "path": "Contents/Helpers/VMPaneVM.app/Contents/Frameworks/*.dylib", "identifier": null, "entitlements": null, "optional": true },
     { "path": "Contents/Helpers/VMPaneVM.app", "identifier": "app.vmpane.mac.vm", "entitlements": "Config/Entitlements/VMPaneVM.entitlements" },
+    { "path": "Contents/Helpers/VMPaneAppHost.app/Contents/MacOS/*.dylib", "identifier": null, "entitlements": null, "optional": true },
+    { "path": "Contents/Helpers/VMPaneAppHost.app", "identifier": "app.vmpane.mac.apphost", "entitlements": null },
     { "path": "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate", "identifier": "org.sparkle-project.Sparkle.Autoupdate", "entitlements": null },
     { "path": "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app", "identifier": "org.sparkle-project.Sparkle.Updater", "entitlements": null },
     { "path": "Contents/Frameworks/Sparkle.framework", "identifier": "org.sparkle-project.Sparkle", "entitlements": null },

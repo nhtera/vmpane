@@ -31,6 +31,8 @@ final class HelperDelegate: NSObject, NSApplicationDelegate {
     @MainActor var seamlessDock: SeamlessDock?
     /// Seamless mode: the Windows app in front, as the Dock icon, ⌘-Tab's icon and a menu of its own.
     @MainActor var seamlessApp: SeamlessAppIdentity?
+    /// Seamless mode with one Mac process per Windows app (`SeamlessAppHosts`).
+    @MainActor var appHosts: SeamlessAppHosts?
     /// The VM's own Dock icon (its OS and state), shown when no Windows app is in front.
     @MainActor var vmDockIcon: NSImage?
     /// Seamless mode: why the Windows desktop shows (the person asked, or Windows waits for them), if it does.
@@ -179,6 +181,8 @@ final class HelperDelegate: NSObject, NSApplicationDelegate {
         // Signals first: a SIGTERM during start-up must not kill the helper half-way through preparing.
         handleTerminationSignals()
         NSApp.mainMenu = Self.mainMenu()
+        // Windows apps' Mac apps are copies of the app host from the first stub written (one process per app).
+        if SeamlessAppHosts.enabled { AppStubWriter.hostTemplate = SeamlessAppHosts.template }
         let paths = VMPanePaths.standard()
         crashReports = .start(paths: paths, process: "helper")
         RunDirectoryReconciler.reconcile(paths: paths)
