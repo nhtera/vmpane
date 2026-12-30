@@ -47,9 +47,39 @@ final class SeamlessCropWindow: NSWindow {
     /// Where the guest has the window, even under the menu bar: AppKit would push it down, off its picture.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    /// Whether a press leaves the window where it is for now (another guest window covers part of it in the guest, so
+    /// its picture there is not its own yet); `raiseLater` then brings it forward once the guest has raised it.
+    var holdsRaise: (() -> Bool)?
+    var raiseLater: (() -> Void)?
+
     /// A click on a guest window brings VMPane forward with it, as a click on any app's window does: the keys typed
-    /// next are the guest's.
+    /// next are the guest's. The window itself comes forward now, or once the guest raised it when it is covered there.
+    /// A press is held (`holdsRaise`): its drags and release go straight to the view too.
+    private var heldPress = false
+
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, takesKeyboard, holdsRaise?() == true, let view = contentView as? SpiceView {
+            // The press goes to the guest, but AppKit's own handling (of the press or its release) would order this
+            // window front and make it key at once.
+            if !NSApp.isActive { NSApp.activate() }
+            heldPress = true
+            raiseLater?()
+            view.mouseDown(with: event)
+            return
+        }
+        if heldPress, let view = contentView as? SpiceView {
+            switch event.type {
+            case .leftMouseDragged:
+                view.mouseDragged(with: event)
+                return
+            case .leftMouseUp:
+                heldPress = false
+                view.mouseUp(with: event)
+                return
+            default:
+                break
+            }
+        }
         if event.type == .leftMouseDown, takesKeyboard, !NSApp.isActive {
             NSApp.activate()
             makeKeyAndOrderFront(nil)

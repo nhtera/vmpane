@@ -3,6 +3,9 @@ import AppKit
 @preconcurrency import CocoaSpiceRenderer
 import MetalKit
 import VMPaneQEMU
+import os
+
+private let raiseLog = Logger(subsystem: "app.vmpane.mac.vm", category: "seamless")
 
 /// Seamless mode's Mac windows (spike S15): each guest app window in a borderless window of its own, drawn by a
 /// CocoaSpice renderer of its own that shows only that window's part of the one guest display texture, its pointer
@@ -25,6 +28,10 @@ public final class SeamlessCrops {
     /// Top to bottom, as last shown.
     var order: [UInt64] = []
     var foreground: UInt64?
+    /// Windows another guest window covers part of in the guest (their pictures there show that window).
+    var covered: Set<UInt64> = []
+    /// Windows clicked while covered, waiting for the guest to raise them before they come forward on the Mac.
+    var raiseWaiting: Set<UInt64> = []
     var geometry: SeamlessGeometry?
     var display: CSDisplay?
     var observers: [NSObjectProtocol] = []
@@ -140,11 +147,53 @@ public final class SeamlessCrops {
             }
         }
         adopt(windows)
+        covered = Self.covered(windows)
         let newOrder = windows.filter { !$0.minimized }.map(\.id)
         let raised = foreground != self.foreground ? foreground : nil
         self.foreground = foreground
         stack(newOrder, added: added, raised: raised)
         order = newOrder
+    }
+
+    /// The windows (`windows` top to bottom) that a window above them overlaps.
+    static func covered(_ windows: [SeamlessWindow]) -> Set<UInt64> {
+        var above: [CGRect] = []
+        var covered: Set<UInt64> = []
+        for window in windows where !window.minimized {
+            if above.contains(where: { $0.intersects(window.rect) }) { covered.insert(window.id) }
+            above.append(window.rect)
+        }
+        return covered
+    }
+
+    /// How long a raised window that was covered waits for the guest to repaint it before it comes forward, and how
+    /// long a clicked one waits for the guest to raise it at all.
+    static let repaintWait: TimeInterval = 0.08
+    static let raiseTimeout: TimeInterval = 0.5
+
+    /// A covered window was clicked: it comes forward once the guest raised it (`stack`), or after `raiseTimeout`.
+    func waitForRaise(_ id: UInt64) {
+        guard raiseWaiting.insert(id).inserted else { return }
+        raiseLog.debug("window \(id): clicked while covered, waiting for the guest to raise it")
+        onActivate?(id)  // a press on the title bar may stay the Mac's (a move): the guest raises the window anyway
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.raiseTimeout) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.raiseWaiting.remove(id) != nil else { return }
+                self.bringForward(id)
+            }
+        }
+    }
+
+    /// Orders window `id` front and gives it the keyboard when VMPane is active.
+    func bringForward(_ id: UInt64) {
+        guard let crop = crops[id] else { return }
+        raiseLog.debug("window \(id): brought forward")
+        if crop.window.takesKeyboard, NSApp.isActive {
+            crop.window.makeKeyAndOrderFront(nil)
+            crop.window.makeFirstResponder(crop.view)
+        } else {
+            crop.window.orderFrontRegardless()
+        }
     }
 
     /// Closes every window.
@@ -215,6 +264,19 @@ public final class SeamlessCrops {
     /// Stacks the windows as the guest does: each below the one above it in the guest; new and raised ones come to the
     /// front (above other apps too: the guest opened or raised them).
     private func stack(_ ids: [UInt64], added: Set<UInt64>, raised: UInt64?) {
+        // A window clicked while covered comes forward (and the others go below it) a moment after the guest raised
+        // it, once it repainted; until then the Mac windows stay as they are.
+        if let raised, raiseWaiting.remove(raised) != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.repaintWait) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.foreground == raised else { return }
+                    self.stack(self.order, added: [], raised: raised)
+                    self.bringForward(raised)
+                }
+            }
+            for id in added { crops[id]?.window.orderFrontRegardless() }
+            return
+        }
         let fronted = ids.filter { added.contains($0) || $0 == raised }
         for id in fronted.reversed() { crops[id]?.window.orderFrontRegardless() }
         var above: SeamlessCropWindow?
