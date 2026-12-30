@@ -45,9 +45,9 @@ Turning seamless mode off takes effect when the VM next starts, with its desktop
 - Other ⌘ shortcuts go to Windows as Ctrl (⌘C copies, ⌘V pastes), and ⌘ pressed alone opens Start. For apps that
   want the Windows key instead (a remote desktop client, a game), list their program names in Settings › Display ›
   **⌘ is the Windows key in** (for example `mstsc.exe`).
-- The Dock and ⌘-Tab icon of the VM shows the Windows app in front, and a menu named after it (Close Window,
-  Minimize, Quit) follows the VM's menu in the menu bar. The VM's Dock menu lists every Windows window, minimized ones
-  too.
+- Each Windows app is a Mac app of its own while it has a window open: its own Dock tile (the one you pinned, if you
+  did), ⌘-Tab entry, Hide and Quit. Its windows are shown by its Mac app in **Applications › VMPane Apps**, which
+  VMPane runs for it; the VM itself has no Dock tile then.
 - **Typing with a Mac input method** (Vietnamese Telex, Pinyin, Japanese): each word goes to Windows once you commit
   it; the word being composed is not shown in the Windows app before that.
 - The clipboard is shared while a Windows window is in front, as it is while the VM window is.
@@ -76,7 +76,7 @@ Some things Windows shows are not app windows: its sign-in and lock screens, and
 one of them is up, VMPane shows the whole Windows display in the VM's window, titled **Windows needs you**, and
 bounces the Dock icon. Answer it there; the window goes away once Windows no longer waits.
 
-To see the Windows desktop at any time, choose **Show Windows Desktop** in the VM's Dock menu or in the menu bar's
+To see the Windows desktop at any time, choose **Show Windows Desktop** in the menu bar's
 *VM name* Apps menu. Closing that window only puts it away: the VM goes on running.
 
 ## Several displays and Spaces

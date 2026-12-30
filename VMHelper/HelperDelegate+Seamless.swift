@@ -45,6 +45,15 @@ extension HelperDelegate {
             minimize: { id in Task { await controller.seamlessMinimize(id) } },
             quit: { pid in Task { await controller.seamlessQuit(pid: pid) } })
         Self.wire(crops, to: controller)
+        if SeamlessAppHosts.enabled, let hosts = SeamlessAppHosts() {
+            // Each Windows app is a Mac app of its own: the helper leaves the Dock and ⌘-Tab to them.
+            appHosts = hosts
+            hosts.crops = crops
+            crops.cropsHidden = true
+            NSApp.setActivationPolicy(.accessory)
+            crops.shareFrames(onSurfaces: { surfaces, _ in hosts.surfaces(surfaces) }, onFrame: { hosts.frame($0) })
+            crops.onCursor = { hosts.cursor($0) }
+        }
         followDisplays(controller)
         seamlessNotifier = SeamlessNotifier(controller: controller) { [weak self] in
             self?.showSeamlessDesktop(display, because: .asked)
@@ -77,6 +86,15 @@ extension HelperDelegate {
         let minimized = model.appWindows.filter { $0.state == .minimized }.map(Self.minimizedWindow)
         crops.pcKeysApps = pcKeys
         crops.show(shown + minimized, foreground: model.foreground, geometry: geometry)
+        if let appHosts {
+            // Each window under its app: its AppUserModelID (one ApplicationFrameHost serves many Store apps), else
+            // its program.
+            let keyed = SeamlessAppHosts.keyed(shown + minimized, model: model)
+            appHosts.show(keyed, foreground: model.foreground, geometry: geometry) { id in
+                guard let stub = await controller.seamlessAppStub(forWindow: id) else { return nil }
+                return SeamlessAppHosts.AppIdentity(name: stub.name, icon: stub.icon, bundle: stub.url)
+            }
+        }
         seamlessDock?.windows = SeamlessDock.windows(of: model)
         followFrontApp(model, controller)
         let size = geometry.guestSize
@@ -142,6 +160,7 @@ extension HelperDelegate {
         } else if seamlessDesktopReason == .needsYou {
             seamlessDesktopReason = nil
             display.showDesktop(false, title: "")
+            desktopHidden()
         }
     }
 
@@ -151,12 +170,19 @@ extension HelperDelegate {
     @MainActor func showSeamlessDesktop(_ display: SpiceDisplay, because reason: SeamlessDesktopReason) {
         let name = windowModel?.name ?? display.window.title
         if seamlessDesktopReason != .asked { seamlessDesktopReason = reason }
+        // With each app a Mac app of its own the helper has no Dock tile: it gets one while the desktop shows.
+        if appHosts != nil { NSApp.setActivationPolicy(.regular) }
         display.showDesktop(true, title: reason == .needsYou ? "Windows needs you — \(name)" : "\(name) — Windows desktop")
         // Once a minute at most: the guest says when it waits, and could say it again and again.
         if reason == .needsYou, Date().timeIntervalSince(Self.lastBounce) > 60 {
             Self.lastBounce = Date()
             NSApp.requestUserAttention(.criticalRequest)
         }
+    }
+
+    /// The desktop window went away: with each app a Mac app of its own, the helper leaves the Dock again.
+    @MainActor func desktopHidden() {
+        if appHosts != nil { NSApp.setActivationPolicy(.accessory) }
     }
 
     /// The Windows app in front as the helper's icon and app menu (`SeamlessAppIdentity`), once its Mac app is known.

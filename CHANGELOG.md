@@ -28,6 +28,10 @@ the Dock, and suspends itself when no app is open.
   its drive C is nearly full.
 - In seamless mode Windows' notifications appear in the Mac's Notification Center (Settings › Display, on by default);
   clicking one brings its app forward.
+- In seamless mode each Windows app is a Mac app of its own while it has a window open: its own Dock tile, ⌘-Tab
+  entry, Hide and Quit, named and drawn like the app. The Mac apps in Applications › VMPane Apps show their app's
+  windows themselves (a Dock tile you pinned is the running app), and Windows' pictures reach them only, as shared
+  surfaces handed over by VMPane; the VM no longer has a Dock tile of its own while its apps show.
 
 ### Fixed
 - A Linux VM made from a cloud image lost its memory when it was suspended in the session it was first started in:

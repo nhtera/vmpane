@@ -18,7 +18,10 @@ it_agent_connected() { [[ $(it_rpc "$socket" agent.status | jq -r .connected) ==
 it_agent_session() { it_rpc "$socket" agent.status 2>/dev/null | jq -e '.connected and .session' >/dev/null; }
 it_push() { it_rpc "$socket" agent.file.push "$(jq -n --arg h "$1" --arg g "$2" '{hostPath: $h, guestPath: $g}')" >/dev/null; }
 # The helper's on-screen windows whose title has $1: "<width>x<height> <title>" lines.
-it_mac_windows() { swift "$VMPANE_ROOT/itest/lib/windows_of.swift" "$pid" 2>/dev/null | grep -F -- "$1"; }
+# The helper and each Windows app's own Mac process (its children) show the windows.
+it_vm_pids() { echo "$pid" $(pgrep -P "$pid" -f VMPaneAppHost); }
+it_windows() { swift "$VMPANE_ROOT/itest/lib/windows_of.swift" $(it_vm_pids) 2>/dev/null; }
+it_mac_windows() { it_windows | grep -F -- "$1"; }
 NOTEPAD='Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'
 
 scenario_run() {
@@ -67,7 +70,7 @@ scenario_run() {
     # Notepad in a Mac window of its own.
     out=$(it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$NOTEPAD" '{id: $id}')" 2>&1) || it_fail "launching Notepad failed: $out" || return 1
     it_wait_for 30 it_mac_windows Notepad >/dev/null ||
-        it_fail "no Mac window for Notepad (windows: $(swift "$VMPANE_ROOT/itest/lib/windows_of.swift" "$pid" | tr '\n' ';'))" || return 1
+        it_fail "no Mac window for Notepad (windows: $(it_windows | tr '\n' ';'))" || return 1
     shown=$(it_mac_windows Notepad | head -1)
     [[ ${shown%% *} =~ ^([0-9]+)x([0-9]+)$ ]] && ((BASH_REMATCH[1] >= 200 && BASH_REMATCH[2] >= 150)) ||
         it_fail "Notepad's Mac window is $shown" || return 1
@@ -116,7 +119,7 @@ scenario_run() {
         [[ -n $app ]] || it_fail "no app named $name" || return 1
         it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$app" '{id: $id}')" >/dev/null || it_fail "launching $name failed" || return 1
         it_wait_for 60 it_mac_windows "$title" >/dev/null ||
-            it_fail "no Mac window for $name (windows: $(swift "$VMPANE_ROOT/itest/lib/windows_of.swift" "$pid" | tr '\n' ';'))" || return 1
+            it_fail "no Mac window for $name (windows: $(it_windows | tr '\n' ';'))" || return 1
         echo "$IT_SCENARIO: $name shows as a Mac window ($(it_mac_windows "$title" | head -1))"
     done
     it_agent_exec 'taskkill /IM CalculatorApp.exe /F & taskkill /IM msedge.exe /F' >/dev/null 2>&1
@@ -125,14 +128,21 @@ scenario_run() {
     # Notepad in front again (the apps above closed).
     it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$NOTEPAD" '{id: $id}')" >/dev/null || it_fail "bringing Notepad forward failed" || return 1
 
-    # The Windows app in front names a menu of the helper's menu bar (read through Accessibility, nothing pressed).
-    it_wait_for 10 bash -c "osascript -e 'tell application \"System Events\" to get name of menu bar items of menu bar 1 of (first process whose unix id is $pid)' | grep -q Notepad" ||
-        it_fail "no Notepad menu in the helper's menu bar: $(osascript -e "tell application \"System Events\" to get name of menu bar items of menu bar 1 of (first process whose unix id is $pid)" 2>&1)" || return 1
-    echo "$IT_SCENARIO: the menu bar names Notepad"
+    # Each Windows app is a Mac app of its own (its Dock tile and ⌘-Tab entry), named after it; the helper is not one.
+    local np
+    np=$(pgrep -P "$pid" -f "Notepad.app/Contents/MacOS/VMPaneAppHost" | head -1)
+    [[ -n $np ]] || it_fail "Notepad has no Mac process of its own: $(pgrep -P "$pid" -lf VMPaneAppHost | tr '\n' ';')" || return 1
+    lsappinfo info -only name "$(lsappinfo find pid="$np")" | grep -q '"Notepad"' ||
+        it_fail "Notepad's Mac process is not named Notepad: $(lsappinfo info -only name "$(lsappinfo find pid="$np")")" || return 1
+    [[ $(lsappinfo info -only applicationtype "$(lsappinfo find pid="$np")") == *Foreground* ]] ||
+        it_fail "Notepad's Mac process is not in the Dock and ⌘-Tab" || return 1
+    [[ $(lsappinfo info -only applicationtype "$(lsappinfo find pid="$pid")") != *Foreground* ]] ||
+        it_fail "the helper is in the Dock and ⌘-Tab beside the apps" || return 1
+    echo "$IT_SCENARIO: Notepad is a Mac app of its own (pid $np), the helper is not in ⌘-Tab"
 
     # Minimized in Windows: its Mac window leaves the screen (for the Dock); opened again, it comes back.
     it_agent_exec --user 'powershell -NoProfile -Command "(New-Object -ComObject Shell.Application).MinimizeAll()"' >/dev/null
-    it_wait_for 15 bash -c "! swift '$VMPANE_ROOT/itest/lib/windows_of.swift' $pid | grep -q Notepad" ||
+    it_wait_for 15 bash -c "! swift '$VMPANE_ROOT/itest/lib/windows_of.swift' \$(echo $pid \$(pgrep -P $pid -f VMPaneAppHost)) | grep -q Notepad" ||
         it_fail "Notepad's Mac window stayed on screen once minimized in Windows" || return 1
     it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$NOTEPAD" '{id: $id}')" >/dev/null || it_fail "restoring Notepad failed" || return 1
     it_wait_for 15 it_mac_windows Notepad >/dev/null || it_fail "Notepad did not come back from the Dock" || return 1
@@ -141,7 +151,7 @@ scenario_run() {
     # A UAC prompt (the secure desktop) shows in "Windows needs you"; Escape (into the guest) answers it.
     it_agent_exec --user --timeout-ms 3000 'powershell -NoProfile -Command "Start-Process cmd -Verb RunAs"' >/dev/null 2>&1 &
     it_wait_for 30 it_mac_windows 'Windows needs you' >/dev/null ||
-        it_fail "a UAC prompt did not show Windows needs you (windows: $(swift "$VMPANE_ROOT/itest/lib/windows_of.swift" "$pid" | tr '\n' ';'))" || return 1
+        it_fail "a UAC prompt did not show Windows needs you (windows: $(it_windows | tr '\n' ';'))" || return 1
     sleep 2
     it_rpc "$socket" vm.input.key '{"usage": 41, "down": true}' >/dev/null && it_rpc "$socket" vm.input.key '{"usage": 41, "down": false}' >/dev/null
     it_wait_for 30 bash -c "! swift '$VMPANE_ROOT/itest/lib/windows_of.swift' $pid | grep -q 'Windows needs you'" ||
@@ -163,7 +173,7 @@ scenario_run() {
 
     # No app open: the VM suspends after its idle limit (1 minute, checked every few seconds).
     it_agent_exec 'taskkill /IM notepad.exe /F' >/dev/null 2>&1
-    it_wait_for 20 bash -c "! swift '$VMPANE_ROOT/itest/lib/windows_of.swift' $pid | grep -q Notepad" ||
+    it_wait_for 20 bash -c "! swift '$VMPANE_ROOT/itest/lib/windows_of.swift' \$(echo $pid \$(pgrep -P $pid -f VMPaneAppHost)) | grep -q Notepad" ||
         it_fail "Notepad's Mac window stayed after Notepad quit" || return 1
     it_wait_for 120 bash -c "/usr/bin/python3 '$VMPANE_ROOT/itest/lib/rpc.py' '$socket' vm.info | jq -e .suspended >/dev/null" ||
         it_fail "the VM did not suspend with no app open: $(it_rpc "$socket" vm.info | jq -c '{state, suspended}')" || return 1

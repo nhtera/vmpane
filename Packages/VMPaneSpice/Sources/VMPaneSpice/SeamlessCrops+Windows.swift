@@ -22,6 +22,7 @@ extension SeamlessCrops {
     func setCursor(_ cursor: NSCursor?) {
         self.cursor = cursor
         for crop in crops.values { crop.view.hostCursor = cursor }
+        onCursor?(cursor)
     }
 
     /// An NSCursor of the guest's shape, one guest pixel to one Mac pixel.

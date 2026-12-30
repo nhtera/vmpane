@@ -127,10 +127,30 @@ targets:
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+      - target: VMPaneAppHost
+        embed: true
+        codeSign: false
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
+  # Seamless mode: the template of the Mac process each Windows app gets (its Dock tile and ⌘-Tab entry).
+  VMPaneAppHost:
+    type: application
+    platform: macOS
+    sources: [AppHost, AppHostShared]
+    settings:
+      base:
+        INFOPLIST_FILE: Config/AppHost-Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: app.vmpane.mac.apphost
+        PRODUCT_NAME: VMPaneAppHost
+        GENERATE_INFOPLIST_FILE: NO
+        # Copied per Windows app and run as it is: one executable, no Xcode preview dylibs beside it.
+        ENABLE_DEBUG_DYLIB: NO
+        SKIP_INSTALL: YES
   VMPaneVM:
     type: application
     platform: macOS
-    sources: [VMHelper]
+    sources: [VMHelper, AppHostShared]
     settings:
       base:
         INFOPLIST_FILE: Config/VMHelper-Info.plist
@@ -221,6 +241,7 @@ schemes:
         VMPane: all
         VMPaneVM: all
         VMPaneCLI: all
+        VMPaneAppHost: all
     test:
       targets: [VMPaneUITests]
   VMPanePhone:
