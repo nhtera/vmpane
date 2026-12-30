@@ -38,6 +38,8 @@ the Dock, and suspends itself when no app is open.
 - In seamless mode, text typed with a Mac input method (Vietnamese Telex) reached Windows 11's Notepad as spaces after
   the first Vietnamese word. The guest tools now type every character a key of Windows' keyboard layout makes with
   that key, and only the others as Unicode characters.
+- In seamless mode, a click on a Windows app's window that another window covered in part in Windows showed a piece
+  of that other window for a moment. The window now comes forward once Windows has raised and redrawn it.
 
 ## [1.0.0-beta.13]
 Omarchy, Arch Linux with the Hyprland desktop, joins the new-VM sheet: VMPane installs it for you from its own ISO

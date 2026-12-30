@@ -49,6 +49,14 @@ extension SeamlessCrops {
             if let onType = self?.onType { onType(text, erase, done) } else { done() }
         }
         if shown.kind != .popup {
+            // Covered in the guest, a clicked window comes forward once the guest raised and repainted it, never
+            // showing the window above it there.
+            let holds: () -> Bool = { [weak self] in
+                guard let self else { return false }
+                return self.covered.contains(id) && self.foreground != id
+            }
+            window.holdsRaise = holds
+            window.raiseLater = { [weak self] in self?.waitForRaise(id) }
             view.isTitleBar = { [weak self] point in await self?.isTitleBar?(id, point) ?? false }
             view.windowMoved = { [weak self] in
                 guard let self, let crop = self.crops[id] else { return }

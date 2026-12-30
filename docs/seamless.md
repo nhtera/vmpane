@@ -102,4 +102,5 @@ seconds, and a suspended VM uses no CPU or memory on your Mac.
 
 - 3D apps and games that need DirectX acceleration do not run well: Windows' display is a 2D virtio GPU.
 - VoiceOver cannot read Windows apps' windows: they are pictures of Windows' display.
-- While a window is being raised, its Mac window can show the window that covered it in Windows for one frame.
+- A click on a window that another window partly covers in Windows brings it forward once Windows has raised and
+  redrawn it, a tenth of a second or so later, so it never shows a piece of the window that covered it.
