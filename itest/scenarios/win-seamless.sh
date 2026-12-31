@@ -38,7 +38,7 @@ scenario_run() {
     bundle="$VMPANE_SUPPORT_DIR/VMs/W.vmpane"
     it_clone_bundle "$golden" "$bundle"
     rm -f "$bundle/.agent"
-    jq '.ui.mode = "seamless" | .ui.idleSuspendMinutes = 1' "$bundle/config.json" >"$bundle/config.new" &&
+    jq '.ui.mode = "seamless" | .ui.idleSuspendMinutes = 1 | .agent.autoUpdate = false' "$bundle/config.json" >"$bundle/config.new" &&
         mv "$bundle/config.new" "$bundle/config.json"
     chmod 600 "$bundle/config.json"
     trap 'set +e; [[ -n ${pid:-} ]] && kill -TERM "$pid" 2>/dev/null && it_wait_exit "$pid" 150; rm -rf "$work"; true' RETURN
@@ -159,17 +159,22 @@ scenario_run() {
     wait
     echo "$IT_SCENARIO: a UAC prompt showed in Windows needs you, and went once answered"
 
-    # Locked: Windows needs you shows its lock screen; opening an app signs in first with the kept password.
-    id=$(it_rpc "$socket" vm.info | jq -r .id | tr '[:upper:]' '[:lower:]')
-    install -d -m 0700 "$VMPANE_SUPPORT_DIR/sign-in"
-    (umask 077 && printf '%s' "$IT_WINDOWS_PASSWORD" >"$VMPANE_SUPPORT_DIR/sign-in/$id")
-    it_agent_exec --user 'rundll32.exe user32.dll,LockWorkStation' >/dev/null
-    it_wait_for 30 it_mac_windows 'Windows needs you' >/dev/null || it_fail "the lock screen did not show Windows needs you" || return 1
-    out=$(it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$NOTEPAD" '{id: $id}')" 2>&1) || it_fail "opening Notepad while locked failed: $out" || return 1
-    it_wait_for 30 bash -c "! swift '$VMPANE_ROOT/itest/lib/windows_of.swift' $pid | grep -q 'Windows needs you'" ||
-        it_fail "still locked after opening an app (signing in with the kept password)" || return 1
-    it_wait_for 30 it_mac_windows Notepad >/dev/null || it_fail "no Notepad after signing in" || return 1
-    echo "$IT_SCENARIO: locked, opening Notepad signed in with the kept password"
+    # Locked: Windows needs you shows its lock screen; opening an app signs in first with the kept password. Only for
+    # the person: against a signed app the tests are an agent (common.sh it_signed), for whom an app opens no lock.
+    if it_signed; then
+        echo "$IT_SCENARIO: signing in at the lock screen is not checked on a signed app"
+    else
+        id=$(it_rpc "$socket" vm.info | jq -r .id | tr '[:upper:]' '[:lower:]')
+        install -d -m 0700 "$VMPANE_SUPPORT_DIR/sign-in"
+        (umask 077 && printf '%s' "$IT_WINDOWS_PASSWORD" >"$VMPANE_SUPPORT_DIR/sign-in/$id")
+        it_agent_exec --user 'rundll32.exe user32.dll,LockWorkStation' >/dev/null
+        it_wait_for 30 it_mac_windows 'Windows needs you' >/dev/null || it_fail "the lock screen did not show Windows needs you" || return 1
+        out=$(it_rpc "$socket" vm.apps.launch "$(jq -n --arg id "$NOTEPAD" '{id: $id}')" 2>&1) || it_fail "opening Notepad while locked failed: $out" || return 1
+        it_wait_for 30 bash -c "! swift '$VMPANE_ROOT/itest/lib/windows_of.swift' $pid | grep -q 'Windows needs you'" ||
+            it_fail "still locked after opening an app (signing in with the kept password)" || return 1
+        it_wait_for 30 it_mac_windows Notepad >/dev/null || it_fail "no Notepad after signing in" || return 1
+        echo "$IT_SCENARIO: locked, opening Notepad signed in with the kept password"
+    fi
 
     # No app open: the VM suspends after its idle limit (1 minute, checked every few seconds).
     it_agent_exec 'taskkill /IM notepad.exe /F' >/dev/null 2>&1
