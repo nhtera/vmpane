@@ -8,8 +8,9 @@ public struct SeamlessIdle: Sendable {
         self.limit = limit
     }
 
-    /// What was seen at `now`; true when the VM should suspend now (then the rule starts over).
-    public mutating func observe(windows: Int, busy: Bool, at now: ContinuousClock.Instant) -> Bool {
+    /// What was seen at `now`; true when the VM should suspend now (then the rule starts over). `lastWork`: how long
+    /// ago something last acted in the guest (nil: never). It counts with the time without windows, not on top of it.
+    public mutating func observe(windows: Int, busy: Bool, lastWork: Duration? = nil, at now: ContinuousClock.Instant) -> Bool {
         guard windows == 0, !busy, limit > .zero else {
             idleSince = nil
             return false
@@ -18,7 +19,7 @@ public struct SeamlessIdle: Sendable {
             idleSince = now
             return false
         }
-        guard now - since >= limit else { return false }
+        guard now - since >= limit, lastWork.map({ $0 >= limit }) ?? true else { return false }
         idleSince = nil
         return true
     }

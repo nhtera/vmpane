@@ -169,13 +169,13 @@ extension HelperController {
             return
         }
         let lastChange = activity.recent.first { !Self.readOnlyMethods.contains($0.method) }
-        let recentlyActing = lastChange.map { Date().timeIntervalSince($0.when) < Double(idle.limit.components.seconds) } ?? false
+        let lastWork = lastChange.map { Duration.seconds(Date().timeIntervalSince($0.when)) }
         let commands = await agentExecs.runsCommands
         let agentGone = await agentHub.connection == nil
         let busy =
-            recentlyActing || agentRequestsInFlight > 0 || dropTask != nil || inputsInFlight > 0 || signingIn || commands
+            agentRequestsInFlight > 0 || dropTask != nil || inputsInFlight > 0 || signingIn || commands
             || agentGone
-        guard idle.observe(windows: windows, busy: busy, at: .now) else { return }
+        guard idle.observe(windows: windows, busy: busy, lastWork: lastWork, at: .now) else { return }
         let limit = idle.limit
         Self.log.notice("seamless mode: no Windows app for \(limit, privacy: .public): suspending the VM")
         await backend?.trimMemory()
