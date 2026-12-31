@@ -14,6 +14,7 @@ final class SeamlessTray: NSObject, NSMenuDelegate {
     /// The icons last read and when: a menu opened again soon after shows them without reading again (each read
     /// shows the taskbar in the guest for a moment).
     private var last: (items: [AgentTrayItem], at: ContinuousClock.Instant)?
+    private var isOpen = false
 
     init(controller: HelperController, vmName: String) {
         self.controller = controller
@@ -31,7 +32,10 @@ final class SeamlessTray: NSObject, NSMenuDelegate {
         NSStatusBar.system.removeStatusItem(item)
     }
 
+    func menuDidClose(_ menu: NSMenu) { isOpen = false }
+
     func menuWillOpen(_ menu: NSMenu) {
+        isOpen = true
         if let last, ContinuousClock.now - last.at < .seconds(5) { return fill(last.items) }
         guard loading == nil else { return }  // a read is under way: it fills the menu
         menu.removeAllItems()
@@ -39,11 +43,16 @@ final class SeamlessTray: NSObject, NSMenuDelegate {
         wait.isEnabled = false
         menu.addItem(wait)
         loading = Task { [weak self, controller] in
-            let items = await controller.seamlessTrayItems()
-            guard let self else { return }
-            self.loading = nil
-            self.last = (items, .now)
-            self.fill(items)
+            // Soon after sign-in Windows can take longer than one read (3.5 s) to lay out its icons: while there are
+            // none and the menu is open, it is read again, and only icons are kept for the next opening.
+            for _ in 0..<4 {
+                let items = await controller.seamlessTrayItems()
+                guard let self, !Task.isCancelled else { return }
+                self.fill(items)
+                if !items.isEmpty { self.last = (items, .now) }
+                guard items.isEmpty, self.isOpen else { break }
+            }
+            self?.loading = nil
         }
     }
 
