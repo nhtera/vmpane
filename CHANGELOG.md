@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.0.0-beta.14]
 Windows apps on your Mac: in seamless mode a Windows VM shows each app in a Mac window of its own, in Launchpad and
 the Dock, and suspends itself when no app is open.
 
@@ -34,6 +36,13 @@ the Dock, and suspends itself when no app is open.
   surfaces handed over by VMPane; the VM no longer has a Dock tile of its own while its apps show.
 
 ### Fixed
+- In a Windows VM, ⌘ shortcuts now work as on the Mac: ⌘C, ⌘V, ⌘X, ⌘A and ⌘Z reach Windows as Ctrl shortcuts (they
+  opened Start and copied nothing), and ⌘ pressed alone opens Start. Keys no longer stay held down in Windows after a
+  ⌘ shortcut or ⌘-Tab, and a modifier already held when you come to the VM counts for the next key. **Capture
+  Keyboard** in the VM's toolbar makes ⌘ the Windows key instead.
+- Resuming a suspended VM no longer waits for its saved memory file to be deleted (4 to 9 s for a 4 GiB Windows VM on
+  a nearly full disk): the file is moved aside at once and deleted in the background. A Windows app opens from a
+  suspended VM in under 6 s again.
 - A Linux VM made from a cloud image lost its memory when it was suspended in the session it was first started in:
   Resume started it afresh. It now carries on where it was.
 - An agent's command that asks you first failed for the agent after 30 seconds, while the question stayed open for a
@@ -58,9 +67,6 @@ with nothing to click.
   127.0.0.1. The guest tools are offered in the VM's window, as for any ISO install.
 
 ### Fixed
-- Resuming a suspended VM no longer waits for its saved memory file to be deleted (4 to 9 s for a 4 GiB Windows VM on
-  a nearly full disk): the file is moved aside at once and deleted in the background. A Windows app opens from a
-  suspended VM in under 6 s again.
 - The empty library's quick start is centred by layout, not by scrolling: until its window was resized, its buttons and
   texts told accessibility (VoiceOver, UI tests) positions above where they were drawn.
 
