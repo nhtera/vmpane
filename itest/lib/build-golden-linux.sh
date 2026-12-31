@@ -130,7 +130,9 @@ write_files:
     content: |
       #!/bin/sh
       # Lines typed on the graphical console (tty1) are echoed to the serial log, so tests can check
-      # synthesized keyboard input. Raw reads, so every printable character arrives as typed.
+      # synthesized keyboard input. Raw reads, so every printable character arrives as typed. No text cursor: its
+      # blinking is a change on the screen of its own, seen by the checks that nothing else changed.
+      printf '\033[?25l'
       while IFS= read -r line; do
         echo "VMPANE-TYPED $line" > /dev/hvc0
         case "$line" in
