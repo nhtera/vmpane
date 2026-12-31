@@ -164,7 +164,7 @@ func importConversionIsSandboxed() throws {
     }
     defer { try? FileManager.default.removeItem(at: root) }
     /// `qemu-img info <file>` sandboxed for an import of source/disk.raw into source/.
-    func info(_ file: URL) throws -> Int32 {
+    func info(_ file: URL, qemuImg: URL = qemuImg) throws -> Int32 {
         let process = Process()
         process.executableURL = QEMUSandbox.sandboxExec
         process.arguments = try QEMUSandbox.importArguments(
@@ -178,4 +178,9 @@ func importConversionIsSandboxed() throws {
     }
     #expect(try info(source.appendingPathComponent("disk.raw")) == 0)
     #expect(try info(other.appendingPathComponent("disk.raw")) != 0, "qemu-img read a file outside the import's folders")
+    // An app opened through a link (as `/var` and `/tmp` are): its qemu-img still runs.
+    let link = root.appendingPathComponent("link")
+    try FileManager.default.createSymbolicLink(
+        at: link, withDestinationURL: qemuImg.deletingLastPathComponent().deletingLastPathComponent())
+    #expect(try info(source.appendingPathComponent("disk.raw"), qemuImg: link.appendingPathComponent("bin/qemu-img")) == 0)
 }

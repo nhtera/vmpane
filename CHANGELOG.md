@@ -36,6 +36,7 @@ the Dock, and suspends itself when no app is open.
   surfaces handed over by VMPane; the VM no longer has a Dock tile of its own while its apps show.
 
 ### Fixed
+- Making a Linux VM from a cloud image, or importing a Parallels VM, works when VMPane is opened through a linked folder.
 - In a Windows VM, ⌘ shortcuts now work as on the Mac: ⌘C, ⌘V, ⌘X, ⌘A and ⌘Z reach Windows as Ctrl shortcuts (they
   opened Start and copied nothing), and ⌘ pressed alone opens Start. Keys no longer stay held down in Windows after a
   ⌘ shortcut or ⌘-Tab, and a modifier already held when you come to the VM counts for the next key. **Capture

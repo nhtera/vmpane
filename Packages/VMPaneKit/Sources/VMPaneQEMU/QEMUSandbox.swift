@@ -41,7 +41,8 @@ public enum QEMUSandbox {
             "-D", "SOURCE=\(try realPath(source.deletingLastPathComponent()))",
             "-D", "TARGET=\(try realPath(target.deletingLastPathComponent()))",
             "-D", "RUNTIME=\(try realPath(qemuImg.deletingLastPathComponent().deletingLastPathComponent()))",
-            qemuImg.path,
+            // Resolved as well: the profile lets nothing read a link on the way to it (an app opened through `/var` or `/tmp`).
+            try realPath(qemuImg),
         ] + arguments
     }
 
